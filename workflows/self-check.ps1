@@ -910,6 +910,7 @@ print('PY_ISO_OK')
     } $python 'project Python'
     Invoke-Check Tools 'Real passive tree rendering' {
         $null=Invoke-LocalCommand (Get-RequiredFile 'tools/poe-kit/passive-solver/passive_solver.cmd') @('self-test','--with-render')
+        Invoke-LocalCommand 'powershell.exe' @('-NoProfile','-NonInteractive','-File','deploy/test_render_exit.ps1')
         'PNG OK'
     }
 } finally {
