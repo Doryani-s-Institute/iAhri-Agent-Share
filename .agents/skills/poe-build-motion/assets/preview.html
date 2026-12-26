@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>流放之路视频卡片预览</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --background: #111013;
+    --text: #f5f1eb;
+    --muted: #b8b0a8;
+    --accent: #e2ac70;
+    font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--background); color: var(--text); }
+  main { width: min(100% - 32px, 1280px); margin: 26px auto; }
+  h1 { font-size: 22px; margin: 0 0 14px; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  button, .picker {
+    background: #242227;
+    border: 1px solid #49434b;
+    border-radius: 6px;
+    color: var(--text);
+    cursor: pointer;
+    font: inherit;
+    padding: 6px 12px;
+  }
+  button:disabled { cursor: default; opacity: .5; }
+  button:focus-visible, input:focus-visible, .picker:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .picker { position: relative; }
+  .picker input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .stage {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    isolation: isolate;
+    background: #161518;
+    container-type: inline-size;
+  }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  video[hidden] { display: none; }
+  #stage-hint {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    display: grid;
+    place-content: center;
+    color: var(--muted);
+    font-size: clamp(11px, 2cqw, 18px);
+    padding: 12px;
+    text-align: center;
+  }
+  #stage-hint[hidden] { display: none; }
+  #layers { position: absolute; inset: 0; pointer-events: none; }
+  .card {
+    --tone: #ffd092;
+    --panel: #1b1515;
+    position: absolute;
+    left: 5%;
+    right: 5%;
+    top: 8%;
+    border: max(1px, .11cqw) solid color-mix(in srgb, var(--tone) 50%, #1d1716);
+    border-top: max(2px, .24cqw) solid var(--tone);
+    border-radius: .65cqw;
+    background: linear-gradient(135deg, var(--panel), #141318);
+    box-shadow: 0 1.25cqw 3cqw #0008;
+    color: var(--text);
+    padding: 1.55cqw 1.75cqw;
+    max-width: 90%;
+    width: min(67cqw, 90%);
+    transform-origin: top left;
+  }
+  .card[data-type="skill-chain"] { --tone: #a1dec5; --panel: #162322; width: min(74cqw, 90%); }
+  .card[data-type="mechanic"] { --tone: #b9ccf9; --panel: #19212f; }
+  .card[data-type="compare"] { --tone: #ebc6ea; --panel: #291d2d; width: min(82cqw, 90%); }
+  .card[data-lane] { left: 5%; right: auto; width: 43.5%; }
+  .card[data-lane="1"] { left: 51.5%; }
+  .card-header { display: flex; align-items: center; gap: 1.3cqw; margin-bottom: 1.2cqw; }
+  .card-header:last-child { margin-bottom: 0; }
+  .card-title { margin: 0; color: var(--tone); font-size: 2.65cqw; line-height: 1.2; overflow-wrap: anywhere; }
+  .shot-image { width: 5cqw; height: 5cqw; object-fit: contain; flex: none; }
+  .rows { display: grid; gap: .42cqw; padding: 0; margin: 0; list-style: none; }
+  .card[data-type="compare"] .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7cqw; }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: .9cqw;
+    min-width: 0;
+    min-height: 3.2cqw;
+    border: max(1px, .08cqw) solid transparent;
+    border-left-width: .28cqw;
+    border-radius: .35cqw;
+    padding: .5cqw .85cqw;
+    background: #fff1;
+    color: #e1dbd6;
+    font-size: var(--line-size, 1.85cqw);
+    line-height: 1.24;
+    overflow-wrap: anywhere;
+  }
+  .row[data-active] {
+    border-left-color: var(--tone);
+    background: color-mix(in srgb, var(--tone) 20%, var(--panel));
+    color: #fff;
+  }
+  .card[data-type="skill-chain"] .row:not([data-active]) { opacity: .7; }
+  .card[data-type="skill-chain"] .row[data-pending] { visibility: hidden; }
+  .row-image { width: 2.8cqw; height: 2.8cqw; object-fit: contain; flex: none; }
+  .step {
+    width: 2.25cqw;
+    height: 2.25cqw;
+    border: max(1px, .08cqw) solid currentColor;
+    border-radius: 50%;
+    color: var(--tone);
+    display: grid;
+    place-items: center;
+    font-size: 1.23cqw;
+    flex: none;
+  }
+  .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-top: 12px; }
+  #timeline { flex: 1 1 120px; min-width: 0; accent-color: var(--accent); }
+  #clock { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+  #status { margin: 10px 0 0; min-height: 1.5em; color: var(--muted); font-size: 14px; }
+  .capture { background: transparent; }
+  .capture main { width: 100%; margin: 0; }
+  .capture h1, .capture .toolbar, .capture .controls, .capture #status, .capture #stage-hint { display: none; }
+  .capture .stage { width: min(100vw, calc(100vh * 16 / 9)); margin: auto; background: transparent; }
+  @media (max-width: 560px) { main { width: calc(100% - 20px); margin: 12px auto; } }
+</style>
+
+<main>
+  <h1>流放之路视频卡片预览</h1>
+  <div class="toolbar">
+    <label class="picker">打开时间轴<input id="plan-file" type="file" accept=".json,application/json"></label>
+    <label class="picker">打开视频<input id="video-file" type="file" accept="video/*,.mkv,.mov"></label>
+    <label class="picker">打开图片文件夹<input id="asset-folder" type="file" webkitdirectory multiple></label>
+  </div>
+  <div class="stage" aria-label="画面预览">
+    <video id="video" preload="metadata" playsinline hidden></video>
+    <p id="stage-hint">打开时间轴 JSON 开始预览</p>
+    <div id="layers"></div>
+  </div>
+  <div class="controls">
+    <button id="play" type="button" disabled>播放</button>
+    <input id="timeline" type="range" min="0" max="0" step="any" value="0" aria-label="进度" disabled>
+    <output id="clock" for="timeline">00:00.000 / 00:00.000</output>
+  </div>
+  <p id="status" role="status" aria-live="polite"></p>
+</main>
+
+<script>
+  'use strict';
+
+  const query = new URLSearchParams(location.search);
+  const capture = query.get('capture') === '1';
+  document.body.classList.toggle('capture', capture);
+  const stage = document.querySelector('.stage');
+  const video = document.querySelector('#video');
+  const layers = document.querySelector('#layers');
+  const stageHint = document.querySelector('#stage-hint');
+  const timeline = document.querySelector('#timeline');
+  const clock = document.querySelector('#clock');
+  const playButton = document.querySelector('#play');
+  const status = document.querySelector('#status');
+  const types = new Set(['item', 'skill-chain', 'mechanic', 'compare']);
+  const assets = new Map();
+  let plan = null;
+  let assetBase = document.baseURI;
+  let videoObjectUrl;
+  let videoAvailable = false;
+  let playbackAttempt = 0;
+  let currentTime = 0;
+  const visibleCards = new Map();
+  let running = false;
+  let startedAt = 0;
+  let animationFrame = 0;
+  let planLoad = 0;
+
+  function tell(message) { status.textContent = message; }
+
+  function formatTime(seconds) {
+    const ms = Math.round(seconds * 1000);
+    const mins = Math.floor(ms / 60000);
+    return `${String(mins).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
+  }
+
+  function makeNode(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function imageSource(path) {
+    const normalized = path.replaceAll('\\', '/');
+    const candidates = [normalized, normalized.replace(/^(?:\.\.?\/)+/, '')];
+    for (const candidate of candidates) {
+      if (assets.has(candidate)) return assets.get(candidate);
+    }
+    const source = new URL(normalized, assetBase);
+    return ['file:', 'http:', 'https:', 'blob:'].includes(source.protocol) || /^data:image\//i.test(source.href) ? source.href : '';
+  }
+
+  function addImage(parent, path, className) {
+    if (!path) return;
+    const image = makeNode('img', className);
+    try {
+      const source = imageSource(path);
+      if (!source) return;
+      image.alt = '';
+      image.addEventListener('error', () => {
+        image.remove();
+        fitCard();
+        render(currentTime);
+      }, { once: true });
+      image.src = source;
+      parent.append(image);
+    } catch (error) {
+      tell(`图片路径无法读取（${path}）`);
+    }
+  }
+
+  function buildCard(shot, lane) {
+    const card = makeNode('article', 'card');
+    card.dataset.type = shot.type;
+    card.dataset.shotId = shot.id;
+    if (lane !== undefined) card.dataset.lane = lane;
+    const header = makeNode('header', 'card-header');
+    addImage(header, shot.image, 'shot-image');
+    header.append(makeNode('h2', 'card-title', shot.title));
+    card.append(header);
+    const rows = makeNode(shot.type === 'skill-chain' ? 'ol' : 'ul', 'rows');
+    const rowCount = shot.type === 'compare' ? Math.ceil(shot.lines.length / 2) : shot.lines.length;
+    card.style.setProperty('--line-size', `${Math.max(1.15, Math.min(1.85, 12 / Math.max(rowCount, 1)))}cqw`);
+    const lineNodes = shot.lines.map((line, index) => {
+      const row = makeNode('li', 'row');
+      if (shot.type === 'skill-chain') row.append(makeNode('span', 'step', String(index + 1)));
+      addImage(row, line.image, 'row-image');
+      row.append(makeNode('span', '', line.text));
+      rows.append(row);
+      return row;
+    });
+    card.append(rows);
+    return { card, lineNodes };
+  }
+
+  function normalizePlan(candidate) {
+    if (!candidate || typeof candidate !== 'object' || !Number.isFinite(candidate.duration) || candidate.duration <= 0 || !Array.isArray(candidate.shots)) {
+      throw new Error('时间轴需要正数 duration 和 shots 数组');
+    }
+    const ids = new Set();
+    const lanes = [null, null];
+    const pairedLanes = new Map();
+    let lastStart = 0;
+    for (const shot of candidate.shots) {
+      if (!shot || typeof shot.id !== 'string' || !shot.id.trim() || ids.has(shot.id)) {
+        throw new Error('镜头 ID 缺失或重复');
+      }
+      ids.add(shot.id);
+      if (!types.has(shot.type)) throw new Error(`${shot.id} 的镜头类型无效`);
+      if (!Number.isFinite(shot.start) || !Number.isFinite(shot.end) ||
+          shot.start < lastStart || shot.start >= shot.end || shot.end > candidate.duration) {
+        throw new Error(`${shot.id} 时段越界或乱序`);
+      }
+      if (typeof shot.title !== 'string' || !shot.title.trim() || !Array.isArray(shot.lines) || !shot.lines.length) {
+        throw new Error(`${shot.id} 缺少标题或要点`);
+      }
+      const lane = lanes.findIndex(active => !active || active.end <= shot.start);
+      if (lane === -1) throw new Error(`${shot.id} 同一时刻最多显示两张卡片`);
+      const other = lanes[1 - lane];
+      if (other && other.end > shot.start) {
+        pairedLanes.set(other.id, 1 - lane);
+        pairedLanes.set(shot.id, lane);
+      }
+      lanes[lane] = shot;
+      lastStart = shot.start;
+      let lastAt = shot.start;
+      for (const line of shot.lines) {
+        if (!line || typeof line.text !== 'string' || !line.text.trim() ||
+            !Number.isFinite(line.at) || line.at < lastAt || line.at >= shot.end) {
+          throw new Error(`${shot.id} 的要点文字或时间无效`);
+        }
+        lastAt = line.at;
+      }
+    }
+    return { duration: candidate.duration, shots: candidate.shots, pairedLanes };
+  }
+
+  function render(seconds) {
+    currentTime = Math.max(0, Math.min(plan?.duration ?? 0, seconds));
+    timeline.value = currentTime;
+    clock.textContent = `${formatTime(currentTime)} / ${formatTime(plan?.duration ?? 0)}`;
+    const visible = plan?.shots.filter(shot => shot.start <= currentTime && currentTime < shot.end) ?? [];
+    stageHint.textContent = plan ? '此时间没有卡片' : '打开时间轴 JSON 开始预览';
+    stageHint.hidden = Boolean(visible.length || videoAvailable);
+    for (const [shot, { card }] of visibleCards) {
+      if (visible.includes(shot)) continue;
+      card.remove();
+      visibleCards.delete(shot);
+    }
+    for (const shot of visible) {
+      if (!visibleCards.has(shot)) {
+        const nodes = buildCard(shot, plan.pairedLanes.get(shot.id));
+        visibleCards.set(shot, nodes);
+        layers.append(nodes.card);
+      }
+      const { card, lineNodes } = visibleCards.get(shot);
+      const activeIndex = shot.lines.findLastIndex(line => line.at <= currentTime);
+      lineNodes.forEach((row, index) => {
+        row.toggleAttribute('data-active', index === activeIndex);
+        row.toggleAttribute('data-pending', shot.type === 'skill-chain' && index > activeIndex);
+        if (index === activeIndex) row.setAttribute('aria-current', 'true');
+        else row.removeAttribute('aria-current');
+      });
+      const transition = Math.min(.24, (shot.end - shot.start) / 4);
+      const amount = Math.min(1, (currentTime - shot.start) / transition, (shot.end - currentTime) / transition);
+      const eased = 1 - (1 - amount) ** 3;
+      const scale = Math.min(1, stage.clientHeight * .79 / Math.max(1, card.offsetHeight));
+      card.style.opacity = String(eased);
+      card.style.transform = `translateY(${(1 - eased) * 1.35}cqw) scale(${scale})`;
+    }
+  }
+
+  new ResizeObserver(() => render(currentTime)).observe(stage);
+
+  function seek(seconds) {
+    if (!Number.isFinite(seconds)) throw new TypeError('时间需要是有限数字');
+    render(seconds);
+    if (videoAvailable && Math.abs(video.currentTime - currentTime) > .001) {
+      video.currentTime = Math.min(video.duration || currentTime, currentTime);
+    }
+    if (running && videoAvailable && video.paused && currentTime < video.duration) {
+      video.play().catch(() => stop());
+    }
+    startedAt = performance.now() - currentTime * 1000;
+    return currentTime;
+  }
+
+  function stop() {
+    playbackAttempt++;
+    running = false;
+    cancelAnimationFrame(animationFrame);
+    video.pause();
+    playButton.textContent = '播放';
+  }
+
+  function tick(timestamp) {
+    if (!running) return;
+    const videoClock = videoAvailable && !video.ended && currentTime < video.duration;
+    const elapsed = videoClock ? video.currentTime : (timestamp - startedAt) / 1000;
+    if (videoClock) startedAt = timestamp - elapsed * 1000;
+    render(elapsed);
+    if (currentTime >= plan.duration) stop();
+    else animationFrame = requestAnimationFrame(tick);
+  }
+
+  async function togglePlayback() {
+    if (!plan) return;
+    if (running) { stop(); return; }
+    const attempt = ++playbackAttempt;
+    if (currentTime >= plan.duration) seek(0);
+    if (videoAvailable && currentTime < video.duration) {
+      try {
+        await video.play();
+      } catch (error) {
+        if (attempt === playbackAttempt) tell(`视频无法播放（${error.message}）`);
+        return;
+      }
+    }
+    if (attempt !== playbackAttempt) return;
+    running = true;
+    playButton.textContent = '暂停';
+    startedAt = performance.now() - currentTime * 1000;
+    animationFrame = requestAnimationFrame(tick);
+  }
+
+  function loadPlan(candidate, base = document.baseURI) {
+    const validated = normalizePlan(candidate);
+    const nextBase = new URL(base, document.baseURI).href;
+    stop();
+    assetBase = nextBase;
+    plan = validated;
+    timeline.disabled = false;
+    timeline.max = plan.duration;
+    playButton.disabled = false;
+    visibleCards.clear();
+    layers.replaceChildren();
+    seek(0);
+    tell(`已载入 ${plan.shots.length} 张卡片`);
+    return plan;
+  }
+
+  function openVideo(url) {
+    stop();
+    if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
+    videoObjectUrl = url.startsWith('blob:') ? url : undefined;
+    video.hidden = false;
+    videoAvailable = false;
+    video.src = url;
+  }
+
+  video.addEventListener('loadedmetadata', () => {
+    videoAvailable = true;
+    seek(currentTime);
+  });
+  video.addEventListener('error', () => {
+    videoAvailable = false;
+    video.hidden = true;
+    render(currentTime);
+    tell('浏览器无法读取此视频，可继续预览卡片时间轴');
+  });
+
+  window.seek = seek;
+  window.loadPlan = loadPlan;
+  playButton.addEventListener('click', togglePlayback);
+  timeline.addEventListener('input', () => seek(Number(timeline.value)));
+  document.querySelector('#plan-file').addEventListener('change', async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    const attempt = ++planLoad;
+    try {
+      const candidate = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+      if (attempt === planLoad) loadPlan(candidate);
+    } catch (error) {
+      if (attempt === planLoad) tell(`时间轴载入失败（${error.message}）`);
+    } finally {
+      event.target.value = '';
+    }
+  });
+  document.querySelector('#video-file').addEventListener('change', event => {
+    const file = event.target.files[0];
+    if (file) openVideo(URL.createObjectURL(file));
+    event.target.value = '';
+  });
+  document.querySelector('#asset-folder').addEventListener('change', event => {
+    const files = Array.from(event.target.files);
+    if (!files.length) return;
+    for (const url of new Set(assets.values())) URL.revokeObjectURL(url);
+    assets.clear();
+    for (const file of files) {
+      const path = file.webkitRelativePath;
+      if (!/\.(?:png|jpe?g|webp|gif|avif|bmp|svg)$/i.test(path)) continue;
+      const url = URL.createObjectURL(file);
+      assets.set(path, url);
+      assets.set(path.slice(path.indexOf('/') + 1), url);
+    }
+    if (currentShot) {
+      currentShot = undefined;
+      render(currentTime);
+    }
+    event.target.value = '';
+  });
+
+  async function openQueryPlan(path) {
+    const attempt = ++planLoad;
+    try {
+      const url = new URL(path, document.baseURI);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const candidate = await response.json();
+      if (attempt === planLoad) loadPlan(candidate, response.url || url.href);
+    } catch (error) {
+      if (attempt === planLoad) tell(`时间轴载入失败（${error.message}）。直接打开 HTML 时可使用“打开时间轴”。`);
+      throw error;
+    }
+  }
+
+  const planPath = query.get('plan');
+  window.previewReady = planPath ? openQueryPlan(planPath) : Promise.resolve();
+  window.previewReady.catch(() => {});
+  const videoPath = query.get('video');
+  if (videoPath) {
+    try { openVideo(new URL(videoPath, document.baseURI).href); }
+    catch (error) { tell(`视频路径无法读取（${error.message}）`); }
+  }
+</script>
+</html>

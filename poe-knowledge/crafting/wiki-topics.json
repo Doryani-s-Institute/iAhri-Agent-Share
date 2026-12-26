@@ -1,0 +1,8 @@
+{
+  "poe1": {
+    "crafting": ["Chaos Orb", "Divine Orb", "Exalted Orb", "Orb of Annulment", "Essence", "Harvest crafting", "Fossil", "Fracturing Orb", "Orb of Scouring", "Orb of Alteration", "Metamod", "Influenced item", "Eldritch implicit modifier", "Imprint"]
+  },
+  "poe2": {
+    "crafting": ["Chaos Orb", "Divine Orb", "Exalted Orb", "Orb of Annulment", "Essence", "Omen", "Desecrated modifier", "Fracturing Orb", "Augment socket", "Rune", "Runeforging", "Celestial Alloy", "Transcendent Alloy", "Astrid's Creativity", "Ancient Jawbone"]
+  }
+}

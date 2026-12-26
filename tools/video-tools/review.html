@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>暗金交互审片台</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0c0e13; --panel: #131720; --panel2: #181d28; --border: #2a3140;
+  --gold: #e4bc62; --text: #eef1f7; --muted: #9aa5b8;
+  --ok: #4ec98a; --warn: #f0b254; --bad: #e87266;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  height: 100vh; overflow: hidden; display: flex; flex-direction: column;
+}
+header {
+  min-height: 52px; background: var(--panel); border-bottom: 1px solid var(--border);
+  padding: 6px 14px; display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-shrink: 0; flex-wrap: wrap;
+}
+.h-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.ver-pill {
+  background: rgba(228,188,98,0.18); border: 1px solid rgba(228,188,98,0.6);
+  color: var(--gold); font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 4px;
+}
+.title-txt { font-size: 14px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.toggles { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tog {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #dbe2ef;
+  background: var(--panel2); border: 1px solid var(--border); padding: 4px 8px;
+  border-radius: 5px; cursor: pointer; user-select: none;
+}
+.tog input { accent-color: var(--gold); cursor: pointer; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button {
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 5px;
+  padding: 5px 10px; font-size: 12px; cursor: pointer;
+}
+button:hover { border-color: var(--gold); }
+button.primary { background: rgba(228,188,98,0.22); border-color: var(--gold); color: var(--gold); font-weight: 700; }
+button.danger { border-color: rgba(232,114,102,0.5); color: var(--bad); }
+main { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 460px; }
+.stage-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 14px; gap: 8px; }
+.video-wrap {
+  position: relative; flex: 1 1 auto; min-height: 0; background: #000;
+  border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+video { width: 100%; height: 100%; object-fit: contain; display: block; }
+#stage-anchor {
+  position: absolute; pointer-events: none; overflow: hidden; z-index: 10;
+}
+#stage-1080 {
+  position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+  transform-origin: 0 0; pointer-events: none;
+}
+#sub-overlay {
+  position: absolute; left: 100px; right: 100px; bottom: 104px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  text-align: center; pointer-events: none; user-select: none;
+  font-family: "Microsoft YaHei", "Microsoft YaHei UI", sans-serif;
+}
+#sub-zh {
+  font-size: 31.5px; font-weight: 700; color: #F2C24C; line-height: 1.12; white-space: nowrap;
+}
+#sub-en {
+  font-size: 16.5px; font-weight: 400; color: #FFFFFF; line-height: 1.22; margin-top: 3px; white-space: nowrap;
+}
+.tele-bar {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 7px;
+  padding: 7px 12px; display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; font-size: 12px; color: var(--muted); flex-wrap: wrap; flex-shrink: 0;
+}
+.tele-bar b { color: var(--gold); font-variant-numeric: tabular-nums; }
+.edl-bar {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 7px;
+  padding: 7px 12px; display: flex; align-items: center; gap: 10px;
+  flex-shrink: 0; user-select: none;
+}
+.edl-bar[hidden] { display: none !important; }
+.edl-time { font-size: 12px; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 108px; }
+.edl-track-wrap {
+  position: relative; flex: 1 1 auto; height: 22px; display: flex; align-items: center; cursor: pointer;
+}
+.edl-track {
+  position: relative; width: 100%; height: 6px; background: #232a38; border-radius: 999px; overflow: hidden;
+}
+.edl-fill {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+  background: linear-gradient(90deg, #c99a3e, #f2c24c); border-radius: 999px; pointer-events: none;
+}
+.edl-cuts { position: absolute; inset: 0; pointer-events: none; }
+.edl-cut-tick {
+  position: absolute; top: 0; bottom: 0; width: 1.5px; background: rgba(255, 255, 255, 0.28);
+}
+.edl-thumb {
+  position: absolute; top: 50%; left: 0%; width: 13px; height: 13px; border-radius: 50%;
+  background: #f2c24c; border: 2px solid #0c0e13; transform: translate(-50%, -50%);
+  box-shadow: 0 0 6px rgba(242, 194, 76, 0.6); pointer-events: none;
+}
+.edl-vol { width: 68px; accent-color: var(--gold); cursor: pointer; }
+.edl-rate {
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 4px;
+  padding: 3px 5px; font-size: 11.5px; cursor: pointer;
+}
+.side-col {
+  background: var(--panel); border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+}
+.tabs { display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.tab-btn { flex: 1; padding: 6px 8px; font-weight: 700; text-align: center; }
+.tab-btn.active { background: rgba(228,188,98,0.18); border-color: var(--gold); color: var(--gold); }
+.pane { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.cap-ctrl {
+  padding: 8px 12px; border-bottom: 1px solid var(--border); display: flex; gap: 6px;
+  align-items: center; flex-wrap: wrap; flex-shrink: 0; background: var(--panel2);
+}
+.cap-ctrl input[type="text"] {
+  flex: 1; min-width: 120px; background: #0d1017; border: 1px solid var(--border);
+  border-radius: 5px; padding: 4px 8px; font-size: 12px;
+}
+.list-scroll { flex: 1 1 auto; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.cap-row {
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 6px;
+  padding: 8px 10px; display: flex; flex-direction: column; gap: 5px;
+}
+.cap-row.active { border-color: var(--gold); background: rgba(228,188,98,0.08); }
+.cap-row.locate-flash { box-shadow: 0 0 0 2px var(--gold); background: rgba(228,188,98,0.2); transition: box-shadow 0.4s ease, background 0.4s ease; }
+.cap-row.has-note { border-left: 3px solid var(--ok); }
+.cap-head { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--muted); gap: 8px; }
+.cap-id { color: var(--gold); font-weight: 700; cursor: pointer; }
+.cap-zh { font-size: 13px; color: var(--text); line-height: 1.4; cursor: pointer; }
+.cap-en { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.inline-note {
+  width: 100%; background: #0d1017; border: 1px solid var(--border); border-radius: 4px;
+  padding: 5px 8px; font-size: 12px; color: var(--text); resize: vertical; min-height: 30px;
+}
+.inline-note:focus { outline: none; border-color: var(--gold); }
+.form-box {
+  padding: 10px 12px; border-bottom: 1px solid var(--border); display: flex;
+  flex-direction: column; gap: 8px; background: var(--panel2); flex-shrink: 0;
+}
+.form-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.form-row input[type="number"] {
+  width: 92px; background: #0d1017; border: 1px solid var(--border);
+  border-radius: 4px; padding: 4px 7px; font-size: 12px;
+}
+.note-card {
+  background: var(--panel2); border: 1px solid var(--border); border-left: 3px solid var(--gold);
+  border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px;
+}
+.note-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--gold); }
+.note-txt { font-size: 12.5px; color: var(--text); white-space: pre-wrap; line-height: 1.45; }
+.pager { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="h-left">
+    <span class="ver-pill" id="h-ver">V1</span>
+    <span class="ver-pill" id="h-edl" hidden style="background:rgba(78,201,138,0.16);border-color:rgba(78,201,138,0.6);color:var(--ok);">EDL 零重编码预览</span>
+    <span class="title-txt" id="h-title">视频审片台</span>
+  </div>
+  <div class="toggles">
+    <label class="tog"><input type="checkbox" id="tg-sub" checked> 显示字幕</label>
+    <label class="tog"><input type="checkbox" id="tg-en" checked> 显示英文</label>
+    <label class="tog"><input type="checkbox" id="tg-follow" checked> 字幕自动翻页</label>
+    <button class="primary" id="btn-export">导出批注 JSON</button>
+  </div>
+</header>
+
+<main>
+  <section class="stage-col">
+    <div class="video-wrap" id="video-wrap">
+      <video id="vid" controls preload="metadata"></video>
+      <div id="stage-anchor">
+        <div id="stage-1080">
+          <div id="sub-overlay" hidden>
+            <div id="sub-zh"></div>
+            <div id="sub-en"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="edl-bar" id="edl-bar" hidden>
+      <button class="primary" id="edl-play" title="播放 / 暂停 (空格)">▶ 播放</button>
+      <span class="edl-time"><span id="edl-now">00:00</span> / <span id="edl-dur">00:00</span></span>
+      <div class="edl-track-wrap" id="edl-track-wrap" title="点击或拖动跳转粗剪时间轴">
+        <div class="edl-track">
+          <div class="edl-fill" id="edl-fill"></div>
+          <div class="edl-cuts" id="edl-cuts"></div>
+        </div>
+        <div class="edl-thumb" id="edl-thumb"></div>
+      </div>
+      <select class="edl-rate" id="edl-rate" title="播放倍速">
+        <option value="0.75">0.75x</option>
+        <option value="1" selected>1.0x</option>
+        <option value="1.25">1.25x</option>
+        <option value="1.5">1.5x</option>
+        <option value="2">2.0x</option>
+      </select>
+      <button id="edl-mute" title="静音切换">🔊</button>
+      <input type="range" class="edl-vol" id="edl-vol" min="0" max="1" step="0.05" value="1" title="音量">
+      <button id="edl-fs" title="全屏">⛶</button>
+    </div>
+    <div class="tele-bar">
+      <span>时间：<b id="tm-now">00:00.00</b> / <b id="tm-dur">00:00.00</b></span>
+      <span>当前字幕：<b id="tm-cid">-</b></span>
+      <span>批注总数：<b id="tm-cnt">0</b></span>
+      <div>
+        <button class="primary" id="btn-locate-cap" title="根据当前播放进度跳转到右侧对应字幕位置">定位当前字幕</button>
+        <button id="btn-mark-start">设为批注起点</button>
+        <button id="btn-mark-end">设为批注终点</button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="side-col">
+    <div class="tabs">
+      <button class="tab-btn active" id="tab-cap">双语字幕 (<span id="cnt-cap">0</span>)</button>
+      <button class="tab-btn" id="tab-note">时点/区间批注 (<span id="cnt-note">0</span>)</button>
+    </div>
+
+    <div class="pane" id="pane-cap">
+      <div class="cap-ctrl">
+        <input type="text" id="cap-search" placeholder="搜索字幕关键词或编号...">
+        <button class="primary" id="btn-locate-cap-side" title="跳转到当前播放进度对应的字幕">定位当前</button>
+        <div class="pager">
+          <button id="pg-prev">上一页</button>
+          <span id="pg-info">1/1</span>
+          <button id="pg-next">下一页</button>
+        </div>
+      </div>
+      <div class="list-scroll" id="cap-list"></div>
+    </div>
+
+    <div class="pane" id="pane-note" hidden>
+      <div class="form-box">
+        <div class="form-row">
+          <label>起点(s) <input type="number" id="in-start" step="0.1" min="0" value="0"></label>
+          <label>终点(s,可选) <input type="number" id="in-end" step="0.1" min="0" placeholder="留空为单点"></label>
+          <button class="primary" id="btn-add-note">添加时点批注</button>
+        </div>
+        <textarea class="inline-note" id="in-text" rows="2" placeholder="输入针对该时点或区间的剪辑/动效/音画修改意见..."></textarea>
+      </div>
+      <div class="list-scroll" id="note-list"></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+const PROJECT = __REVIEW_PROJECT__;
+const MEDIA = __REVIEW_MEDIA__;
+const SUB_STYLE = __REVIEW_SUBTITLE_STYLE__;
+const PAGE_SIZE = 80;
+const STORAGE_KEY = "project-review-v2:" + PROJECT.project_id;
+
+const vid = document.getElementById("vid");
+vid.src = MEDIA;
+const EDL = Array.isArray(PROJECT.edl_segments) && PROJECT.edl_segments.length ? PROJECT.edl_segments : null;
+const edlBar = document.getElementById("edl-bar");
+const edlPlayBtn = document.getElementById("edl-play");
+const edlNowEl = document.getElementById("edl-now");
+const edlDurEl = document.getElementById("edl-dur");
+const edlTrackWrap = document.getElementById("edl-track-wrap");
+const edlFill = document.getElementById("edl-fill");
+const edlThumb = document.getElementById("edl-thumb");
+const edlCutsEl = document.getElementById("edl-cuts");
+const edlRate = document.getElementById("edl-rate");
+const edlMute = document.getElementById("edl-mute");
+const edlVol = document.getElementById("edl-vol");
+const edlFs = document.getElementById("edl-fs");
+
+function fmtShort(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60);
+  return String(m).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+}
+
+if (EDL) {
+  document.getElementById("h-edl").hidden = false;
+  // Hide native 26-min progress bar and show custom edited-duration (e.g. 17-min) bar
+  vid.removeAttribute("controls");
+  vid.style.cursor = "pointer";
+  edlBar.hidden = false;
+  edlDurEl.textContent = fmtShort(PROJECT.duration);
+  // Render subtle cut-point tick marks along virtual timeline
+  const cutFrag = document.createDocumentFragment();
+  for (let i = 1; i < EDL.length; i++) {
+    const pct = (EDL[i].out0 / Math.max(PROJECT.duration, 0.01)) * 100;
+    const tick = document.createElement("div");
+    tick.className = "edl-cut-tick";
+    tick.style.left = pct.toFixed(3) + "%";
+    cutFrag.appendChild(tick);
+  }
+  edlCutsEl.appendChild(cutFrag);
+
+  const togglePlay = () => {
+    if (vid.paused || vid.ended) {
+      if (currentEditTime() >= PROJECT.duration - 0.05) seekEditTime(0);
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
+    }
+  };
+  vid.addEventListener("click", togglePlay);
+  edlPlayBtn.addEventListener("click", togglePlay);
+  vid.addEventListener("play", () => { edlPlayBtn.textContent = "⏸ 暂停"; });
+  vid.addEventListener("pause", () => { edlPlayBtn.textContent = "▶ 播放"; });
+
+  let dragging = false;
+  const seekFromClientX = (clientX) => {
+    const rect = edlTrackWrap.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(rect.width, 1)));
+    seekEditTime(ratio * PROJECT.duration);
+    syncNow();
+  };
+  edlTrackWrap.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    edlTrackWrap.setPointerCapture(e.pointerId);
+    seekFromClientX(e.clientX);
+  });
+  edlTrackWrap.addEventListener("pointermove", (e) => { if (dragging) seekFromClientX(e.clientX); });
+  edlTrackWrap.addEventListener("pointerup", () => { dragging = false; });
+  edlTrackWrap.addEventListener("pointercancel", () => { dragging = false; });
+
+  edlRate.addEventListener("change", () => { vid.playbackRate = Number(edlRate.value) || 1; });
+  edlVol.addEventListener("input", () => {
+    vid.volume = Number(edlVol.value);
+    vid.muted = vid.volume === 0;
+    edlMute.textContent = vid.muted ? "🔇" : "🔊";
+  });
+  edlMute.addEventListener("click", () => {
+    vid.muted = !vid.muted;
+    edlMute.textContent = vid.muted ? "🔇" : "🔊";
+  });
+  edlFs.addEventListener("click", () => {
+    const wrap = document.getElementById("video-wrap");
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else (wrap.requestFullscreen ? wrap.requestFullscreen() : vid.requestFullscreen()).catch(() => {});
+  });
+  window.addEventListener("keydown", (e) => {
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+    else if (e.code === "ArrowLeft") { e.preventDefault(); seekEditTime(currentEditTime() - 5); syncNow(); }
+    else if (e.code === "ArrowRight") { e.preventDefault(); seekEditTime(currentEditTime() + 5); syncNow(); }
+  });
+}
+
+function srcToOut(srcT) {
+  if (!EDL) return srcT;
+  for (let i = 0; i < EDL.length; i++) {
+    const s = EDL[i];
+    if (srcT < s.src0) return s.out0;
+    if (srcT <= s.src1) return s.out0 + (srcT - s.src0);
+  }
+  return PROJECT.duration;
+}
+
+function outToSrc(outT) {
+  if (!EDL) return outT;
+  const t = Math.max(0, Math.min(PROJECT.duration, outT));
+  for (let i = 0; i < EDL.length; i++) {
+    const s = EDL[i];
+    if (t <= s.out1 || i === EDL.length - 1) {
+      return s.src0 + Math.max(0, Math.min(s.src1 - s.src0, t - s.out0));
+    }
+  }
+  return EDL[0].src0;
+}
+
+function currentEditTime() {
+  return srcToOut(vid.currentTime || 0);
+}
+
+function seekEditTime(outT) {
+  vid.currentTime = outToSrc(outT);
+}
+
+let edlRaf = 0;
+function enforceEdlSkip() {
+  if (!EDL) return;
+  const st = vid.currentTime || 0;
+  for (let i = 0; i < EDL.length; i++) {
+    const s = EDL[i];
+    if (st < s.src0 - 0.02) {
+      vid.currentTime = s.src0;
+      return;
+    }
+    if (st >= s.src0 - 0.02 && st < s.src1 - 0.02) {
+      return;
+    }
+    if (st >= s.src1 - 0.02) {
+      if (i + 1 < EDL.length && st < EDL[i + 1].src0 - 0.02) {
+        vid.currentTime = EDL[i + 1].src0;
+        return;
+      }
+      if (i === EDL.length - 1 && st >= s.src1 - 0.02) {
+        vid.pause();
+        vid.currentTime = s.src1;
+        return;
+      }
+    }
+  }
+}
+
+function edlLoop() {
+  if (!EDL || vid.paused || vid.ended) { edlRaf = 0; return; }
+  enforceEdlSkip();
+  syncNow();
+  edlRaf = requestAnimationFrame(edlLoop);
+}
+if (EDL) {
+  vid.addEventListener("loadedmetadata", () => {
+    if ((vid.currentTime || 0) < EDL[0].src0) vid.currentTime = EDL[0].src0;
+    syncNow();
+  });
+  vid.addEventListener("play", () => {
+    enforceEdlSkip();
+    if (!edlRaf) edlRaf = requestAnimationFrame(edlLoop);
+  });
+  vid.addEventListener("pause", () => {
+    if (edlRaf) { cancelAnimationFrame(edlRaf); edlRaf = 0; }
+  });
+}
+document.title = PROJECT.title + " | " + PROJECT.version + " 暗金审片台";
+document.getElementById("h-ver").textContent = PROJECT.version;
+document.getElementById("h-title").textContent = PROJECT.title;
+document.getElementById("cnt-cap").textContent = PROJECT.captions.length;
+
+function fmt(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  const m = Math.floor(s / 60);
+  const r = (s % 60).toFixed(2).padStart(5, "0");
+  return String(m).padStart(2, "0") + ":" + r;
+}
+document.getElementById("tm-dur").textContent = fmt(PROJECT.duration);
+
+// State: captionNotes = { [caption_id]: text }, timeNotes = [{ id, start, end, text }]
+let state = { captionNotes: {}, timeNotes: [] };
+try {
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+  if (saved && typeof saved === "object") {
+    state.captionNotes = saved.captionNotes || {};
+    state.timeNotes = Array.isArray(saved.timeNotes) ? saved.timeNotes : [];
+  }
+} catch (e) {}
+
+// Debounced persistence (zero typing lag!)
+let saveTimer = null;
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    updateCounts();
+  }, 220);
+}
+
+function collectExportNotes() {
+  const out = [];
+  for (const cap of PROJECT.captions) {
+    const txt = (state.captionNotes[cap.id] || "").trim();
+    if (txt) {
+      out.push({ id: "cap-" + cap.id, caption_id: cap.id, start: cap.t0, end: cap.t1, text: txt });
+    }
+  }
+  for (const tn of state.timeNotes) {
+    const txt = (tn.text || "").trim();
+    if (txt) {
+      out.push({ id: tn.id, caption_id: null, start: tn.start, end: tn.end, text: txt });
+    }
+  }
+  out.sort((a, b) => a.start - b.start);
+  return out;
+}
+
+function updateCounts() {
+  const total = collectExportNotes().length;
+  document.getElementById("tm-cnt").textContent = total;
+  document.getElementById("cnt-note").textContent = state.timeNotes.length;
+}
+
+// Paginated captions (zero DOM freeze on 2,000+ lines)
+let filtered = PROJECT.captions;
+let page = 0;
+let activeCapId = null;
+
+function renderCaptions() {
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  page = Math.max(0, Math.min(page, totalPages - 1));
+  document.getElementById("pg-info").textContent = (page + 1) + "/" + totalPages;
+  const slice = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const box = document.getElementById("cap-list");
+  box.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  for (const c of slice) {
+    const noteVal = state.captionNotes[c.id] || "";
+    const row = document.createElement("div");
+    row.className = "cap-row" + (c.id === activeCapId ? " active" : "") + (noteVal.trim() ? " has-note" : "");
+    row.dataset.cid = c.id;
+    row.innerHTML =
+      '<div class="cap-head"><span class="cap-id">' + c.id + ' · ' + fmt(c.t0) + '–' + fmt(c.t1) + '</span>' +
+      '<button type="button" class="jump-btn">定位</button></div>' +
+      '<div class="cap-zh"></div>' +
+      (c.en ? '<div class="cap-en"></div>' : '') +
+      '<textarea class="inline-note" rows="1" placeholder="在此直接批注该条字幕..."></textarea>';
+    row.querySelector(".cap-zh").textContent = c.zh;
+    if (c.en) row.querySelector(".cap-en").textContent = c.en;
+    const ta = row.querySelector("textarea");
+    ta.value = noteVal;
+    ta.addEventListener("input", () => {
+      state.captionNotes[c.id] = ta.value;
+      row.classList.toggle("has-note", Boolean(ta.value.trim()));
+      scheduleSave();
+    });
+    const jump = () => { seekEditTime(c.t0); vid.play().catch(() => {}); syncNow(); };
+    row.querySelector(".cap-id").addEventListener("click", jump);
+    row.querySelector(".cap-zh").addEventListener("click", jump);
+    row.querySelector(".jump-btn").addEventListener("click", jump);
+    frag.appendChild(row);
+  }
+  box.appendChild(frag);
+}
+
+function renderTimeNotes() {
+  const box = document.getElementById("note-list");
+  box.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  for (const n of state.timeNotes) {
+    const card = document.createElement("div");
+    card.className = "note-card";
+    const span = n.end !== null ? fmt(n.start) + " – " + fmt(n.end) : fmt(n.start);
+    card.innerHTML =
+      '<div class="note-meta"><span>' + span + '</span><div>' +
+      '<button type="button" class="j-btn">跳转</button> ' +
+      '<button type="button" class="danger d-btn">删除</button></div></div>' +
+      '<div class="note-txt"></div>';
+    card.querySelector(".note-txt").textContent = n.text;
+    card.querySelector(".j-btn").addEventListener("click", () => { seekEditTime(n.start); syncNow(); });
+    card.querySelector(".d-btn").addEventListener("click", () => {
+      state.timeNotes = state.timeNotes.filter(x => x.id !== n.id);
+      scheduleSave();
+      renderTimeNotes();
+    });
+    frag.appendChild(card);
+  }
+  box.appendChild(frag);
+}
+
+// Binary search active caption — O(log N)
+function findCapIndex(t) {
+  let lo = 0, hi = PROJECT.captions.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const c = PROJECT.captions[mid];
+    if (t < c.t0) hi = mid - 1;
+    else if (t > c.t1) lo = mid + 1;
+    else return mid;
+  }
+  return -1;
+}
+
+const videoWrap = document.getElementById("video-wrap");
+const stageAnchor = document.getElementById("stage-anchor");
+const stage1080 = document.getElementById("stage-1080");
+const subOv = document.getElementById("sub-overlay");
+const subZh = document.getElementById("sub-zh");
+const subEn = document.getElementById("sub-en");
+
+function makeOutlineShadow(outlinePx, shadowPx, outlineColor) {
+  const o = Math.max(0.8, outlinePx).toFixed(2);
+  const s = Math.max(0.8, shadowPx).toFixed(2);
+  const b = Math.max(1.5, shadowPx * 2.2).toFixed(2);
+  return [
+    `-${o}px -${o}px 0 ${outlineColor}`,
+    `${o}px -${o}px 0 ${outlineColor}`,
+    `-${o}px ${o}px 0 ${outlineColor}`,
+    `${o}px ${o}px 0 ${outlineColor}`,
+    `0 -${o}px 0 ${outlineColor}`,
+    `0 ${o}px 0 ${outlineColor}`,
+    `-${o}px 0 0 ${outlineColor}`,
+    `${o}px 0 0 ${outlineColor}`,
+    `0 ${s}px ${b}px rgba(16, 19, 20, 0.94)`
+  ].join(", ");
+}
+
+function applySubtitleStyle() {
+  const refW = (SUB_STYLE.reference_resolution && SUB_STYLE.reference_resolution.width) || 1920;
+  const refH = (SUB_STYLE.reference_resolution && SUB_STYLE.reference_resolution.height) || 1080;
+  const ratio = Number(SUB_STYLE.libass_to_css_ratio) || 0.75;
+  const fonts = [SUB_STYLE.font_family || "Microsoft YaHei", ...(SUB_STYLE.font_fallbacks || ["Microsoft YaHei UI", "sans-serif"])]
+    .map(f => /\s/.test(f) ? `"${f}"` : f).join(", ");
+  const outlineHex = SUB_STYLE.outline_color_hex || "#101314";
+  stage1080.style.width = refW + "px";
+  stage1080.style.height = refH + "px";
+  subOv.style.fontFamily = fonts;
+  subOv.style.left = (SUB_STYLE.margin_l != null ? SUB_STYLE.margin_l : 100) + "px";
+  subOv.style.right = (SUB_STYLE.margin_r != null ? SUB_STYLE.margin_r : 100) + "px";
+  subOv.style.bottom = (SUB_STYLE.margin_v != null ? SUB_STYLE.margin_v : 104) + "px";
+
+  const zhCfg = SUB_STYLE.zh || {};
+  const zhCssSize = Number(zhCfg.css_font_size) || (Number(zhCfg.font_size || 42) * ratio);
+  subZh.style.fontSize = zhCssSize + "px";
+  subZh.style.color = zhCfg.color_hex || "#F2C24C";
+  subZh.style.fontWeight = zhCfg.bold === false ? "400" : "700";
+  subZh.style.textShadow = makeOutlineShadow((zhCfg.outline || 2.5) * ratio, zhCfg.shadow || 2, outlineHex);
+
+  const enCfg = SUB_STYLE.en || {};
+  const enCssSize = Number(enCfg.css_font_size) || (Number(enCfg.font_size || 22) * ratio);
+  subEn.style.fontSize = enCssSize + "px";
+  subEn.style.color = enCfg.color_hex || "#FFFFFF";
+  subEn.style.fontWeight = enCfg.bold ? "700" : "400";
+  subEn.style.textShadow = makeOutlineShadow((enCfg.outline || 1.8) * ratio, enCfg.shadow || 1, outlineHex);
+}
+
+function syncStageBox() {
+  const refW = (SUB_STYLE.reference_resolution && SUB_STYLE.reference_resolution.width) || 1920;
+  const refH = (SUB_STYLE.reference_resolution && SUB_STYLE.reference_resolution.height) || 1080;
+  const bw = videoWrap.clientWidth || 1;
+  const bh = videoWrap.clientHeight || 1;
+  const natRatio = (vid.videoWidth && vid.videoHeight) ? (vid.videoWidth / vid.videoHeight) : (refW / refH);
+  let rw = bw, rh = bh;
+  if (bw / bh > natRatio) rw = bh * natRatio;
+  else rh = bw / natRatio;
+  stageAnchor.style.left = ((bw - rw) / 2).toFixed(1) + "px";
+  stageAnchor.style.top = ((bh - rh) / 2).toFixed(1) + "px";
+  stageAnchor.style.width = rw.toFixed(1) + "px";
+  stageAnchor.style.height = rh.toFixed(1) + "px";
+  stage1080.style.transform = `scale(${(rw / refW).toFixed(6)})`;
+}
+
+applySubtitleStyle();
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncStageBox).observe(videoWrap);
+window.addEventListener("resize", syncStageBox);
+vid.addEventListener("loadedmetadata", syncStageBox);
+syncStageBox();
+
+function syncNow() {
+  const t = currentEditTime();
+  document.getElementById("tm-now").textContent = fmt(t);
+  if (EDL) {
+    edlNowEl.textContent = fmtShort(t);
+    const pct = Math.max(0, Math.min(100, (t / Math.max(PROJECT.duration, 0.01)) * 100));
+    edlFill.style.width = pct.toFixed(3) + "%";
+    edlThumb.style.left = pct.toFixed(3) + "%";
+  }
+  const idx = findCapIndex(t);
+  const hit = idx >= 0 ? PROJECT.captions[idx] : null;
+  const showSub = document.getElementById("tg-sub").checked;
+  const showEn = document.getElementById("tg-en").checked;
+  if (hit && showSub) {
+    subOv.hidden = false;
+    subZh.textContent = hit.zh;
+    subEn.textContent = hit.en || "";
+    subEn.hidden = !showEn || !hit.en;
+  } else {
+    subOv.hidden = true;
+  }
+  const newId = hit ? hit.id : null;
+  document.getElementById("tm-cid").textContent = newId || "-";
+  if (newId !== activeCapId) {
+    const oldEl = document.querySelector('.cap-row.active');
+    if (oldEl) oldEl.classList.remove("active");
+    activeCapId = newId;
+    if (newId && document.getElementById("tg-follow").checked && !document.getElementById("cap-search").value.trim()) {
+      const targetPage = Math.floor(idx / PAGE_SIZE);
+      if (targetPage !== page) { page = targetPage; renderCaptions(); }
+    }
+    const curEl = newId ? document.querySelector('.cap-row[data-cid="' + newId + '"]') : null;
+    if (curEl) curEl.classList.add("active");
+  }
+}
+
+// Zero polling while paused: event-driven updates only!
+vid.addEventListener("timeupdate", syncNow);
+vid.addEventListener("seeked", syncNow);
+vid.addEventListener("loadedmetadata", syncNow);
+document.getElementById("tg-sub").addEventListener("change", syncNow);
+document.getElementById("tg-en").addEventListener("change", syncNow);
+
+document.getElementById("pg-prev").addEventListener("click", () => { page--; renderCaptions(); });
+document.getElementById("pg-next").addEventListener("click", () => { page++; renderCaptions(); });
+document.getElementById("cap-search").addEventListener("input", (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  filtered = q ? PROJECT.captions.filter(c =>
+    c.id.toLowerCase().includes(q) || c.zh.toLowerCase().includes(q) || (c.en || "").toLowerCase().includes(q)
+  ) : PROJECT.captions;
+  page = 0;
+  renderCaptions();
+});
+
+document.getElementById("tab-cap").addEventListener("click", () => {
+  document.getElementById("tab-cap").classList.add("active");
+  document.getElementById("tab-note").classList.remove("active");
+  document.getElementById("pane-cap").hidden = false;
+  document.getElementById("pane-note").hidden = true;
+});
+document.getElementById("tab-note").addEventListener("click", () => {
+  document.getElementById("tab-note").classList.add("active");
+  document.getElementById("tab-cap").classList.remove("active");
+  document.getElementById("pane-note").hidden = false;
+  document.getElementById("pane-cap").hidden = true;
+});
+
+function findNearestCapIndex(t) {
+  const exact = findCapIndex(t);
+  if (exact >= 0) return exact;
+  if (!PROJECT.captions.length) return -1;
+  // Binary search first caption with t1 >= t (nearest upcoming or current), else last caption
+  let lo = 0, hi = PROJECT.captions.length - 1, ans = PROJECT.captions.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (PROJECT.captions[mid].t1 >= t) { ans = mid; hi = mid - 1; }
+    else lo = mid + 1;
+  }
+  return ans;
+}
+
+function locateCurrentCaption() {
+  if (!PROJECT.captions.length) return;
+  const idx = findNearestCapIndex(currentEditTime());
+  if (idx < 0) return;
+  const target = PROJECT.captions[idx];
+  // Ensure captions tab is active
+  document.getElementById("tab-cap").click();
+  // Ensure target is visible (clear search filter if it hides target)
+  const searchEl = document.getElementById("cap-search");
+  if (searchEl.value.trim() && !filtered.some(c => c.id === target.id)) {
+    searchEl.value = "";
+    filtered = PROJECT.captions;
+  }
+  const fIdx = filtered.findIndex(c => c.id === target.id);
+  if (fIdx < 0) return;
+  activeCapId = target.id;
+  page = Math.floor(fIdx / PAGE_SIZE);
+  renderCaptions();
+  const curEl = document.querySelector('.cap-row[data-cid="' + target.id + '"]');
+  if (curEl) {
+    const box = document.getElementById("cap-list");
+    const targetTop = curEl.offsetTop - box.offsetTop - (box.clientHeight - curEl.offsetHeight) / 2;
+    box.scrollTop = Math.max(0, targetTop);
+    curEl.classList.add("locate-flash");
+    setTimeout(() => curEl.classList.remove("locate-flash"), 900);
+  }
+}
+
+document.getElementById("btn-locate-cap").addEventListener("click", locateCurrentCaption);
+document.getElementById("btn-locate-cap-side").addEventListener("click", locateCurrentCaption);
+
+document.getElementById("btn-mark-start").addEventListener("click", () => {
+  document.getElementById("in-start").value = currentEditTime().toFixed(2);
+  document.getElementById("tab-note").click();
+});
+document.getElementById("btn-mark-end").addEventListener("click", () => {
+  document.getElementById("in-end").value = currentEditTime().toFixed(2);
+  document.getElementById("tab-note").click();
+});
+document.getElementById("btn-add-note").addEventListener("click", () => {
+  const st = Number(document.getElementById("in-start").value);
+  const enRaw = document.getElementById("in-end").value.trim();
+  const en = enRaw === "" ? null : Number(enRaw);
+  const txt = document.getElementById("in-text").value.trim();
+  if (!txt) return;
+  if (!Number.isFinite(st) || st < 0 || st > PROJECT.duration) return alert("起点时间超出视频范围");
+  if (en !== null && (!Number.isFinite(en) || en <= st || en > PROJECT.duration)) return alert("终点时间必须大于起点且不超过总时长");
+  state.timeNotes.push({ id: "t-" + Date.now(), start: st, end: en, text: txt });
+  document.getElementById("in-text").value = "";
+  scheduleSave();
+  renderTimeNotes();
+});
+
+document.getElementById("btn-export").addEventListener("click", () => {
+  const payload = {
+    project_id: PROJECT.project_id,
+    version: PROJECT.version,
+    video_sha256: PROJECT.video_sha256,
+    captions_sha256: PROJECT.captions_sha256,
+    exported_at: new Date().toISOString(),
+    notes: collectExportNotes(),
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2) + "\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = PROJECT.version + "-review-export.json";
+  a.click();
+});
+
+renderCaptions();
+renderTimeNotes();
+updateCounts();
+syncNow();
+</script>
+</body>
+</html>

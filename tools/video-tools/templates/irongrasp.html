@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>鐵握（Irongrasp）</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      font-synthesis: none;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #101014; }
+    .composition {
+      isolation: isolate;
+      position: relative;
+      display: flex;
+      align-items: stretch;
+      width: max-content;
+      padding: 30px;
+      background: radial-gradient(ellipse at 28% 50%, #392921, #131216 68%);
+    }
+    #grain {
+      position: absolute;
+      z-index: 2;
+      inset: 0;
+      pointer-events: none;
+      opacity: .05;
+      mix-blend-mode: overlay;
+
+    }
+    .art {
+      width: 323px;
+      min-height: 414px;
+      margin: 0;
+      padding: 22px;
+      display: grid;
+      place-items: center;
+      border: 1px solid #775537;
+      border-right: 0;
+      border-radius: 4px 0 0 4px;
+      background: radial-gradient(ellipse, #6a472b 0%, #37271d 51%, #19161a 100%);
+    }
+    .art img {
+      display: block;
+      width: 100%;
+      height: 350px;
+      object-fit: contain;
+      filter: drop-shadow(0 13px 19px #090705);
+    }
+    .tooltip {
+      width: var(--tooltip-width, max-content);
+      border: 1px solid #947044;
+      border-radius: 0 4px 4px 0;
+      overflow: hidden;
+      background: linear-gradient(172deg, #29231f, #19181b 60%, #161519);
+    }
+    .heading {
+      border-top: 2px solid transparent;
+      border-bottom: 1px solid #785638;
+      background:
+        linear-gradient(100deg, #342118, #50301d 60%, #332117) padding-box,
+        linear-gradient(90deg, #674729, #cea86d, #674729) border-box;
+      padding: 18px 40px 19px;
+    }
+    .name {
+      margin: 0;
+      color: #f2b882;
+      font-size: 40px;
+      line-height: 1.2;
+      text-shadow: 0 2px 15px #b46a3d80;
+    }
+    .name span {
+      margin-left: 12px;
+      color: #e5b88e;
+      font: 400 22px Georgia, serif;
+      letter-spacing: .045em;
+    }
+    .base {
+      margin-top: 5px;
+      color: #e9d2b6;
+      font-size: 22px;
+      line-height: 1.2;
+    }
+    .details { padding: 18px 40px 21px; }
+    .defences {
+      display: flex;
+      gap: 24px;
+      font-size: 22px;
+      color: #e3dbd0;
+    }
+    .defences b { color: #f6f1e8; font-weight: 700; }
+    .requirement {
+      color: #d0c5b8;
+      font-size: 20px;
+      margin: 8px 0 0;
+    }
+    .mods {
+      list-style: none;
+      margin: 14px 0 0;
+      padding: 13px 0 0;
+      border-top: 1px solid #72583e;
+    }
+    .mods li {
+      position: relative;
+      color: #bfc0ff;
+      font-size: 26px;
+      line-height: 1.48;
+      padding-left: 20px;
+      transition: color .22s, opacity .22s, text-shadow .22s;
+    }
+    .mods li::before {
+      content: "";
+      position: absolute;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: .65;
+      left: 1px;
+      top: calc(50% - 2px);
+    }
+    .mods li.is-active {
+      color: #fff2d8;
+      text-shadow: 0 0 10px #ecbe8266;
+    }
+    .mods li.is-muted { opacity: .38; }
+    .mods li.is-active::before {
+      border-radius: 1px;
+      height: 64%;
+      top: 18%;
+      width: 3px;
+      opacity: 1;
+    }
+    [data-measure], [data-measure] span { white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <main class="composition" aria-label="流亡黯道 2 的鐵握裝備卡">
+    <figure class="art"><img alt="鐵握傳奇胸甲的遊戲物品圖"></figure>
+    <article class="tooltip">
+      <header class="heading">
+        <h1 class="name" data-measure></h1>
+        <div class="base" data-measure></div>
+      </header>
+      <div class="details">
+        <div class="defences" data-measure></div>
+        <p class="requirement" data-measure></p>
+        <ul class="mods"></ul>
+      </div>
+    </article>
+    <div id="grain" aria-hidden="true"></div>
+  </main>
+  <script id="item-data" type="application/json">
+{
+  "game": "poe2",
+  "patch": "demo",
+  "variant": "ordinary",
+  "name": "示例装备",
+  "englishName": "Example",
+  "base": "示例底材",
+  "meta": [
+    {
+      "label": "示例",
+      "value": "1–2"
+    }
+  ],
+  "requirement": "仅供验证布局",
+  "mods": [
+    "示例一",
+    "示例二",
+    "示例三",
+    "示例四",
+    "示例五"
+  ],
+  "icon": "../../../poe-knowledge/icons/poe2/unique/irongrasp.webp"
+}
+</script>
+  <script>
+    const tooltip = document.querySelector(".tooltip");
+    const art = document.querySelector(".art img");
+    const modList = document.querySelector(".mods");
+    let timeline = [];
+    let rows = [];
+
+    function fitTooltip() {
+      const widths = [...tooltip.querySelectorAll("[data-measure]")].map(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect().width;
+      });
+      tooltip.style.setProperty("--tooltip-width", `${Math.ceil(Math.max(...widths)) + 132}px`);
+    }
+
+    function setData(item) {
+      const englishName = document.createElement("span");
+      englishName.lang = "en";
+      englishName.textContent = item.englishName;
+      document.querySelector(".name").replaceChildren(item.name, englishName);
+      document.querySelector(".base").textContent = item.base;
+      document.querySelector(".requirement").textContent = item.requirement;
+      document.querySelector(".defences").replaceChildren(...item.meta.map(({ label, value }) => {
+        const stat = document.createElement("span");
+        const amount = document.createElement("b");
+        amount.textContent = value;
+        stat.append(`${label} `, amount);
+        return stat;
+      }));
+      rows = item.mods.map(mod => {
+        const row = document.createElement("li");
+        const label = document.createElement("span");
+        label.dataset.measure = "";
+        label.textContent = mod;
+        row.append(label);
+        return row;
+      });
+      modList.replaceChildren(...rows);
+      art.src = item.icon;
+      fitTooltip();
+      document.fonts.ready.then(fitTooltip);
+    }
+
+    // A video editor supplies narration timings in seconds.
+    function setTimeline(cues) {
+      timeline = cues;
+    }
+
+    function seek(seconds) {
+      const active = timeline.findLast(({ start, end }) => start <= seconds && seconds < end);
+      for (const [index, row] of rows.entries()) {
+        row.classList.toggle("is-active", active?.modIndex === index);
+        row.classList.toggle("is-muted", active != null && active.modIndex !== index);
+      }
+    }
+
+    setData(JSON.parse(document.querySelector("#item-data").textContent));
+    window.__ready = false;
+    Promise.all([art.decode().catch(() => { art.dataset.missing = "true"; }), document.fonts.ready]).then(() => {
+      fitTooltip();
+      window.__ready = true;
+    });
+  </script>
+</body>
+</html>

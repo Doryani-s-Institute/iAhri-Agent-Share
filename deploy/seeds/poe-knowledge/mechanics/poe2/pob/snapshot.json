@@ -1,0 +1,46 @@
+{
+  "files": [
+    {
+      "path": "src/GameVersions.lua"
+    },
+    {
+      "path": "src/Data/Misc.lua"
+    },
+    {
+      "path": "src/Data/Global.lua"
+    },
+    {
+      "path": "src/Modules/Calcs.lua"
+    },
+    {
+      "path": "src/Modules/CalcSetup.lua"
+    },
+    {
+      "path": "src/Modules/CalcPerform.lua"
+    },
+    {
+      "path": "src/Modules/CalcActiveSkill.lua"
+    },
+    {
+      "path": "src/Modules/CalcTools.lua"
+    },
+    {
+      "path": "src/Modules/CalcOffence.lua"
+    },
+    {
+      "path": "src/Modules/CalcDefence.lua"
+    },
+    {
+      "path": "src/Modules/CalcTriggers.lua"
+    },
+    {
+      "path": "src/Modules/ConfigOptions.lua"
+    },
+    {
+      "path": "src/Modules/ModParser.lua"
+    },
+    {
+      "path": "src/Modules/ModTools.lua"
+    }
+  ]
+}

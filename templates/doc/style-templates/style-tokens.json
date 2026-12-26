@@ -1,0 +1,116 @@
+{
+  "version": "1.0",
+  "updated": "2026-12-04",
+  "principle": "85%+ neutral tonal hierarchy + 10% single restrained primary accent (or pure monochrome ink) + <=5% minimal 6px semantic status dots. Prefix/Suffix/Tier/Rarity distinguished by layout, labels, borders, and typography weight rather than competing rainbow fills.",
+  "attribution": "iAhri-Agent-Share",
+  "palettes": [
+    {
+      "id": "01-obsidian-bronze",
+      "name": "01 · 黑曜古铜（PoE2 官网主视觉）",
+      "mode": "dark",
+      "reference": "01-配色与样式-黑曜古铜圣坛.png",
+      "tokens": {
+        "bg": "#0D0B0D",
+        "bgDeep": "#080709",
+        "surface": "#131116",
+        "surfaceElevated": "#19161C",
+        "border": "#26222B",
+        "borderAccent": "rgba(184, 147, 82, 0.38)",
+        "text": "#E6DFD4",
+        "textSecondary": "#BFB8AC",
+        "textMuted": "#8F887D",
+        "accent": "#B89352",
+        "accentHighlight": "#E2C896",
+        "accentText": "#120E09",
+        "statusSuccessDot": "#5A9E74",
+        "statusWarnDot": "#A66C3C",
+        "statusErrorDot": "#A64444"
+      }
+    },
+    {
+      "id": "11-vaal-red-black",
+      "name": "11 · 瓦尔红黑（奇塔弗 / 瓦尔神殿）",
+      "mode": "dark",
+      "reference": "11-配色-奇塔弗瓦尔红黑.png",
+      "tokens": {
+        "bg": "#090708",
+        "bgDeep": "#050405",
+        "surface": "#120E0F",
+        "surfaceElevated": "#181113",
+        "border": "#2A2022",
+        "borderAccent": "rgba(166, 52, 52, 0.45)",
+        "text": "#E6DFDB",
+        "textSecondary": "#BFB4B0",
+        "textMuted": "#8C7E7B",
+        "accent": "#A63434",
+        "accentHighlight": "#CF5B5B",
+        "accentText": "#FAF5F5",
+        "statusSuccessDot": "#5A9E74",
+        "statusWarnDot": "#B07A4F",
+        "statusErrorDot": "#C44A4A"
+      }
+    },
+    {
+      "id": "06-warm-parchment",
+      "name": "06 · 暖砂羊皮（羊皮手账簿）",
+      "mode": "light",
+      "reference": "06-配色-暖砂羊皮深褐.png",
+      "tokens": {
+        "bg": "#F5F1E8",
+        "bgDeep": "#EDE6D8",
+        "surface": "#FCF9F2",
+        "surfaceElevated": "#F8F2E6",
+        "border": "#DFD6C5",
+        "borderAccent": "#9E7445",
+        "text": "#2B241D",
+        "textSecondary": "#4C4135",
+        "textMuted": "#7A6F61",
+        "accent": "#7C5329",
+        "accentHighlight": "#6E4821",
+        "accentText": "#FCF9F2",
+        "statusSuccessDot": "#3D7A52",
+        "statusWarnDot": "#9A6528",
+        "statusErrorDot": "#9E3B3B"
+      }
+    },
+    {
+      "id": "09-engraving-ink",
+      "name": "09 · 黑白墨水（古典版画典籍）",
+      "mode": "light",
+      "reference": "09-配色与样式-古典版画典籍黑白.png",
+      "tokens": {
+        "bg": "#ECEAE4",
+        "bgDeep": "#E2DFD8",
+        "surface": "#FAF9F6",
+        "surfaceElevated": "#F2F0EB",
+        "border": "#D4D2CC",
+        "borderAccent": "#181818",
+        "text": "#121212",
+        "textSecondary": "#444444",
+        "textMuted": "#666666",
+        "accent": "#181818",
+        "accentHighlight": "#121212",
+        "accentText": "#FAF9F6",
+        "statusMarkers": {
+          "success": "●",
+          "optional": "○",
+          "warning": "△"
+        }
+      }
+    }
+  ],
+  "layouts": [
+    {
+      "id": "01-sanctum-workbench",
+      "name": "01 · 圣坛工作台布局",
+      "reference": "01-配色与样式-黑曜古铜圣坛.png",
+      "structure": "顶部宣传横幅（装备原图 + 标题 + 元信息 + 主求解按钮）+ 下方三栏对称工作台（左：目标条件与词缀筛选 ｜ 中：实体装备 6 槽与策略对照 ｜ 右：KPI + 推荐步骤与失败分支）"
+    },
+    {
+      "id": "09-codex-spread",
+      "name": "09 · 典籍双页摊开布局",
+      "reference": "09-配色与样式-古典版画典籍黑白.png",
+      "structure": "书本双页摊开式对称双栏（左页：底材与前后缀目标条件档案 ｜ 中央书脊分隔线 ｜ 右页：核心期望条 + 逐步推导与失败分支 + 路线对照总表）"
+    }
+  ]
+}

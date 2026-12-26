@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>__TITLE__</title>
+<style>
+:root {
+  --bg: #0c0e13; --panel: #131720; --panel2: #181d28; --border: #2a3140;
+  --gold: #e4bc62; --text: #eef1f7; --muted: #9aa5b8;
+  --ok: #4ec98a; --warn: #f0b254; --bad: #e87266; --teal: #49c5a8;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+header { min-height: 52px; background: var(--panel); border-bottom: 1px solid var(--border); padding: 6px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
+.h-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ver-pill { background: rgba(228,188,98,0.18); border: 1px solid rgba(228,188,98,0.6); color: var(--gold); font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 4px; }
+.bgm-pill { background: rgba(114,168,236,0.14); border: 1px solid rgba(114,168,236,0.45); color: #a7ccff; font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 4px; }
+.gate-pill { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 4px; background: rgba(240,178,84,0.14); border: 1px solid rgba(240,178,84,0.45); color: var(--warn); }
+.gate-pill.ready { background: rgba(78,201,138,0.16); border-color: rgba(78,201,138,0.55); color: var(--ok); }
+.toggles { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tog { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: #dbe2ef; background: var(--panel2); border: 1px solid var(--border); padding: 4px 8px; border-radius: 5px; cursor: pointer; user-select: none; }
+.tog input { accent-color: var(--gold); cursor: pointer; }
+main { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr 460px; }
+.stage-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 14px; gap: 8px; }
+.video-wrap { position: relative; flex: 1 1 auto; min-height: 0; background: #000; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+video { width: 100%; height: 100%; object-fit: contain; display: block; }
+#stage-anchor { position: absolute; pointer-events: none; overflow: hidden; }
+#stage-1080 { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; pointer-events: none; }
+#ov-container { position: absolute; inset: 0; z-index: 15; pointer-events: none; }
+.ext-ov { position: absolute; opacity: 0; transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; display: block; will-change: opacity, left, top; }
+.ext-ov.on { opacity: 1; }
+.ext-ov-step { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; display: block; }
+.ext-ov-step.step-on { opacity: 1; }
+#plate-layer {
+  position: absolute; left: 960px; top: 881px; height: 116px; z-index: 20;
+  transform: translateX(-50%); opacity: 0; will-change: opacity, width;
+  filter: drop-shadow(0 3px 8px rgba(0,0,0,0.36)); pointer-events: none;
+}
+#sub-layer {
+  position: absolute; left: 0; right: 0; top: 890px; height: 98px; z-index: 30;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-family: "Microsoft YaHei", "Microsoft YaHei UI", sans-serif; pointer-events: none;
+}
+#sub-zh {
+  font-size: 31.5px; font-weight: 700; color: #F2C24C; line-height: 1.12; white-space: nowrap;
+  text-shadow: -1.88px -1.88px 0 #101314, 1.88px -1.88px 0 #101314, -1.88px 1.88px 0 #101314, 1.88px 1.88px 0 #101314, 0 -1.88px 0 #101314, 0 1.88px 0 #101314, -1.88px 0 0 #101314, 1.88px 0 0 #101314, 0 2px 5px rgba(0,0,0,0.95);
+}
+#sub-en {
+  font-size: 16.5px; font-weight: 400; color: #FFFFFF; line-height: 1.22; margin-top: 3px; white-space: nowrap;
+  text-shadow: -1.35px -1.35px 0 #101314, 1.35px -1.35px 0 #101314, -1.35px 1.35px 0 #101314, 1.35px 1.35px 0 #101314, 0 -1.35px 0 #101314, 0 1.35px 0 #101314, -1.35px 0 0 #101314, 1.35px 0 0 #101314, 0 1px 3px rgba(0,0,0,0.95);
+}
+.qa-bar { background: var(--panel); border: 1px solid var(--border); border-radius: 7px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+.qa-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.qa-label { font-size: 11.5px; color: var(--gold); font-weight: 700; margin-right: 2px; }
+.btn { background: var(--panel2); border: 1px solid var(--border); color: #e4eaf5; font-size: 11.5px; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-family: inherit; }
+.btn:hover { border-color: var(--gold); color: #fff; }
+.btn.primary { background: rgba(228,188,98,0.2); border-color: var(--gold); color: #ffe094; font-weight: 700; }
+.btn.fx-btn { background: rgba(73,197,168,0.16); border-color: rgba(73,197,168,0.55); color: #8af0d6; font-weight: 700; }
+.btn.ok { background: rgba(78,201,138,0.16); border-color: var(--ok); color: var(--ok); font-weight: 700; }
+.btn.danger { background: rgba(232,114,102,0.14); border-color: rgba(232,114,102,0.5); color: #f5a097; }
+.telemetry { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-family: Consolas, "Microsoft YaHei UI", monospace; }
+.telemetry b { color: #f6d072; }
+.edl-bar {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 7px;
+  padding: 7px 12px; display: flex; align-items: center; gap: 10px;
+  flex-shrink: 0; user-select: none;
+}
+.edl-time { font-size: 12px; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 108px; }
+.edl-track-wrap {
+  position: relative; flex: 1 1 auto; height: 22px; display: flex; align-items: center; cursor: pointer;
+}
+.edl-track {
+  position: relative; width: 100%; height: 6px; background: #232a38; border-radius: 999px; overflow: hidden;
+}
+.edl-fill {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+  background: linear-gradient(90deg, #c99a3e, #f2c24c); border-radius: 999px; pointer-events: none;
+}
+.edl-marks { position: absolute; inset: 0; pointer-events: none; }
+.edl-mark {
+  position: absolute; top: 0; bottom: 0; background: rgba(242, 194, 76, 0.35);
+}
+.edl-thumb {
+  position: absolute; top: 50%; left: 0%; width: 13px; height: 13px; border-radius: 50%;
+  background: #f2c24c; border: 2px solid #0c0e13; transform: translate(-50%, -50%);
+  box-shadow: 0 0 6px rgba(242, 194, 76, 0.6); pointer-events: none;
+}
+.edl-vol { width: 68px; accent-color: var(--gold); cursor: pointer; }
+.edl-rate {
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 4px;
+  padding: 3px 6px; font-size: 11.5px; cursor: pointer; color: var(--text);
+}
+.side-col { background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.side-head { padding: 10px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.side-head h2 { font-size: 14px; color: var(--gold); }
+.tabs { display: flex; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.tab-btn { flex: 1; padding: 5px 4px; font-size: 11px; font-weight: 700; background: var(--panel2); border: 1px solid var(--border); color: var(--muted); border-radius: 4px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.tab-btn.active { border-color: var(--gold); color: var(--gold); background: rgba(228,188,98,0.12); }
+.side-list { flex: 1 1 auto; overflow-y: auto; padding: 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.ov-item { background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; padding: 9px 11px; display: flex; flex-direction: column; gap: 6px; }
+.ov-item.active-now { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(228,188,98,0.35); }
+.ov-item.st-approved { border-left: 3px solid var(--ok); }
+.ov-item.st-revise { border-left: 3px solid var(--bad); }
+.ov-item.st-pending { border-left: 3px solid var(--warn); }
+.ov-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ov-id { font-size: 12px; font-weight: 800; color: var(--gold); }
+.ov-ver { font-size: 11px; color: var(--muted); background: rgba(255,255,255,0.05); padding: 1px 6px; border-radius: 3px; }
+.ov-title { font-size: 13px; font-weight: 700; color: #fff; line-height: 1.3; }
+.ov-meta { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.ov-ctrl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ov-ctrl select { background: #0f131b; color: #fff; border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; font-size: 12px; }
+.ov-note { width: 100%; background: #0f131b; color: #e2e8f4; border: 1px solid var(--border); border-radius: 4px; padding: 4px 7px; font-size: 12px; font-family: inherit; }
+.cap-row { padding: 8px 9px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05); font-size: 12px; line-height: 1.38; background: rgba(255,255,255,0.025); display: flex; flex-direction: column; gap: 4px; }
+.cap-row:hover { background: rgba(255,255,255,0.05); }
+.cap-row.active-cap { background: rgba(78,201,138,0.14); border-color: rgba(78,201,138,0.5); }
+.cap-row.has-note { border-left: 3px solid var(--gold); }
+.cap-row.locate-flash { box-shadow: 0 0 0 2px var(--gold); background: rgba(228,188,98,0.2); }
+.cap-head { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+.cap-row .cid { color: var(--gold); font-weight: 700; font-family: Consolas, monospace; }
+.cap-row .ctime { color: var(--muted); font-size: 11px; font-family: Consolas, monospace; }
+.cap-body { cursor: pointer; }
+.cap-row .cen { color: #aeb9cb; font-size: 11px; margin-top: 2px; }
+.cap-note { width: 100%; min-height: 28px; resize: vertical; background: #0d1119; color: #f2d99a; border: 1px solid #262f42; border-radius: 4px; padding: 4px 7px; font-size: 11.5px; font-family: inherit; line-height: 1.35; }
+.cap-note:focus { outline: none; border-color: var(--gold); background: #101624; }
+.tn-composer { background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; padding: 9px 10px; display: flex; flex-direction: column; gap: 7px; }
+.tn-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.tn-input { width: 100%; min-height: 52px; resize: vertical; background: #0d1119; color: #eef1f7; border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; font-size: 12px; font-family: inherit; }
+.tn-input:focus { outline: none; border-color: var(--gold); }
+.tn-card { background: var(--panel2); border: 1px solid var(--border); border-left: 3px solid var(--teal); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; }
+.save-toast { font-size: 11px; color: var(--ok); opacity: 0; transition: opacity 220ms; }
+.save-toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div class="h-left">
+    <span class="ver-pill">__HEADER_BADGE__</span>
+    <strong style="font-size:13.5px;">__HEADER_SUBTITLE__</strong>
+    <span id="bgm-pill" class="bgm-pill"></span>
+    <span id="gate-pill" class="gate-pill"></span>
+    <span id="save-toast" class="save-toast">已自动保存</span>
+  </div>
+  <div class="toggles">
+    <label class="tog"><input type="checkbox" id="tg-subtitle" checked /> <span id="lbl-sub">双语字幕</span></label>
+    <label class="tog"><input type="checkbox" id="tg-plate" checked /> 底部挡板</label>
+    <label class="tog"><input type="checkbox" id="tg-chapter" checked /> 章节</label>
+    <label class="tog"><input type="checkbox" id="tg-fx_card" checked /> 卡片与动效</label>
+  </div>
+</header>
+
+<main>
+  <section class="stage-col">
+    <div class="video-wrap" id="video-wrap">
+      <video id="vid" preload="metadata" src="__VIDEO_SRC__" style="cursor:pointer;"></video>
+      <div id="stage-anchor">
+        <div id="stage-1080">
+          <div id="ov-container"></div>
+          <div id="plate-layer"><canvas id="plate-canvas" height="116"></canvas></div>
+          <div id="sub-layer" style="display:none;"><div id="sub-zh"></div><div id="sub-en"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="edl-bar" id="edl-bar">
+      <button class="btn primary" id="edl-play" title="播放 / 暂停 (空格)">▶ 播放</button>
+      <span class="edl-time"><span id="edl-now">00:00</span> / <span id="edl-dur">00:00</span></span>
+      <div class="edl-track-wrap" id="edl-track-wrap" title="点击或拖动跳转时间轴">
+        <div class="edl-track">
+          <div class="edl-fill" id="edl-fill"></div>
+          <div class="edl-marks" id="edl-marks"></div>
+        </div>
+        <div class="edl-thumb" id="edl-thumb"></div>
+      </div>
+      <select class="edl-rate" id="edl-rate" title="播放倍速">
+        <option value="0.75">0.75x</option>
+        <option value="1" selected>1.0x</option>
+        <option value="1.25">1.25x</option>
+        <option value="1.5">1.5x</option>
+        <option value="2">2.0x</option>
+      </select>
+      <button class="btn" id="edl-mute" title="静音切换">🔊</button>
+      <input type="range" class="edl-vol" id="edl-vol" min="0" max="1" step="0.05" value="1" title="音量">
+      <button class="btn" id="edl-fs" title="全屏">⛶</button>
+    </div>
+
+    <div class="qa-bar">
+      <div class="qa-row" id="qa-row"></div>
+      <div class="telemetry">
+        <span>时间：<b id="tm-time">00:00.000</b></span>
+        <span>字幕：<b id="tm-cid">-</b></span>
+        <span>挡板宽：<b id="tm-pw">-</b></span>
+        <span>当前外挂：<b id="tm-ov">无</b></span>
+        <span>BGM：<b id="tm-bgm">-</b></span>
+      </div>
+    </div>
+  </section>
+
+  <aside class="side-col">
+    <div class="side-head">
+      <h2 id="side-title">外挂审批与审片台</h2>
+      <div style="display:flex;gap:6px;">
+        <button id="btn-approve-all" class="btn ok">全部通过</button>
+        <button id="btn-export" class="btn primary">导出审批与批注 JSON</button>
+      </div>
+    </div>
+    <div class="tabs">
+      <button id="tab-ov" class="tab-btn active" onclick="switchTab('ov')">外挂审批</button>
+      <button id="tab-cap" class="tab-btn" onclick="switchTab('cap')">双语字幕</button>
+      <button id="tab-note" class="tab-btn" onclick="switchTab('note')">时点批注(0)</button>
+      <button id="tab-bgm" class="tab-btn" onclick="switchTab('bgm')">BGM</button>
+    </div>
+    <div id="panel-ov" class="side-list"></div>
+    <div id="panel-cap" class="side-list" style="display:none;"></div>
+    <div id="panel-note" class="side-list" style="display:none;"></div>
+    <div id="panel-bgm" class="side-list" style="display:none;"></div>
+  </aside>
+</main>
+
+<script>
+"use strict";
+const STORAGE_KEY = "__STORAGE_KEY__";
+const EXPORT_FILENAME = "__EXPORT_FILENAME__";
+const ASSET_BASE = "__ASSET_BASE__";
+const MANIFEST = __MANIFEST_JSON__;
+const BGM_PLAN = __BGM_PLAN_JSON__;
+const PLATE = __PLATE_JSON__;
+const CAPTIONS = __CAPTIONS_JSON__;
+
+const vid = document.getElementById("vid");
+const videoWrap = document.getElementById("video-wrap");
+const stageAnchor = document.getElementById("stage-anchor");
+const stage1080 = document.getElementById("stage-1080");
+const ovContainer = document.getElementById("ov-container");
+const plateLayer = document.getElementById("plate-layer");
+const plateCanvas = document.getElementById("plate-canvas");
+const plateCtx = plateCanvas.getContext("2d");
+const subLayer = document.getElementById("sub-layer");
+const subZh = document.getElementById("sub-zh");
+const subEn = document.getElementById("sub-en");
+
+// Apply SUB_STYLE dynamically from MANIFEST
+(function applySubStyle() {
+  const st = MANIFEST.subtitle_style || {};
+  const zh = st.zh || {};
+  const en = st.en || {};
+  if (zh.css_font_size) subZh.style.fontSize = zh.css_font_size + "px";
+  if (zh.color_hex) subZh.style.color = zh.color_hex;
+  if (en.css_font_size) subEn.style.fontSize = en.css_font_size + "px";
+  if (en.color_hex) subEn.style.color = en.color_hex;
+  document.getElementById("lbl-sub").textContent = `双语字幕(${CAPTIONS.length})`;
+  document.getElementById("side-title").textContent = `${MANIFEST.manifest_version || "V"} 审片与外挂审批台`;
+  document.getElementById("tab-ov").textContent = `外挂审批(${MANIFEST.overlays.length})`;
+  if (BGM_PLAN && BGM_PLAN.master_measured) {
+    const m = BGM_PLAN.master_measured;
+    document.getElementById("bgm-pill").textContent = `实测 ${m.integrated_lufs} LUFS / LRA ${m.lra_lu} / ${m.true_peak_dbfs} dBFS`;
+    document.getElementById("tab-bgm").textContent = `BGM(${(BGM_PLAN.segments || []).length})`;
+  } else {
+    document.getElementById("bgm-pill").style.display = "none";
+    document.getElementById("tab-bgm").textContent = "BGM(0)";
+  }
+})();
+
+const layerEnabled = { subtitle: true, plate: true, chapter: true, fx_card: true };
+const itemEnabled = {};
+const approvalState = {};
+const captionNotes = {};
+let timeNotes = [];
+let rangeStart = null, rangeEnd = null;
+
+MANIFEST.overlays.forEach(o => {
+  itemEnabled[o.id] = true;
+  approvalState[o.id] = { status: o.status || "待审", note: "" };
+});
+
+try {
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+  if (saved) {
+    if (saved.approvals) {
+      Object.keys(saved.approvals).forEach(k => { if (approvalState[k]) approvalState[k] = saved.approvals[k]; });
+    }
+    if (saved.caption_notes) Object.assign(captionNotes, saved.caption_notes);
+    if (Array.isArray(saved.time_notes)) timeNotes = saved.time_notes;
+  }
+} catch (_) {}
+
+let saveTimer = null;
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ approvals: approvalState, caption_notes: captionNotes, time_notes: timeNotes }));
+      const toast = document.getElementById("save-toast");
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 1200);
+    } catch (_) {}
+  }, 250);
+}
+
+// Single-Canvas zero-seam adaptive plate renderer (matches plate-engine.py full horizontal gradient)
+const PLATE_H = (PLATE && PLATE.slice_meta && PLATE.slice_meta.height) || 116;
+const PLATE_CAP_W = (PLATE && PLATE.slice_meta && PLATE.slice_meta.cap_w) || 117;
+plateCanvas.height = PLATE_H;
+const PLATE_IMG_L = new Image(), PLATE_IMG_M = new Image(), PLATE_IMG_R = new Image();
+let plateReady = 0, lastRenderedW = -1;
+const plateOv = MANIFEST.overlays.find(o => o.type === "plate");
+if (PLATE && plateOv) {
+  const midRel = plateOv.asset || "plate/plate08_mid.png";
+  const prefix = midRel.replace(/_mid\.png$/i, "");
+  [PLATE_IMG_L, PLATE_IMG_M, PLATE_IMG_R].forEach(img => {
+    img.onload = () => { plateReady++; lastRenderedW = -1; updateFrame(); };
+  });
+  PLATE_IMG_L.src = ASSET_BASE + prefix + "_left.png";
+  PLATE_IMG_M.src = ASSET_BASE + prefix + "_mid.png";
+  PLATE_IMG_R.src = ASSET_BASE + prefix + "_right.png";
+}
+
+function renderPlateCanvas(w) {
+  const totalW = Math.max(PLATE_CAP_W * 2 + 16, Math.round(w));
+  if (plateReady < 3 || totalW === lastRenderedW) return;
+  lastRenderedW = totalW;
+  plateCanvas.width = totalW;
+  plateCanvas.height = PLATE_H;
+  plateCtx.clearRect(0, 0, totalW, PLATE_H);
+  plateCtx.imageSmoothingEnabled = true;
+  plateCtx.imageSmoothingQuality = "high";
+  const midW = totalW - PLATE_CAP_W * 2;
+  plateCtx.drawImage(PLATE_IMG_L, 0, 0, PLATE_IMG_L.naturalWidth, PLATE_IMG_L.naturalHeight, 0, 0, PLATE_CAP_W, PLATE_H);
+  plateCtx.drawImage(PLATE_IMG_M, 4, 0, PLATE_IMG_M.naturalWidth - 8, PLATE_IMG_M.naturalHeight, PLATE_CAP_W, 0, midW, PLATE_H);
+  plateCtx.drawImage(PLATE_IMG_R, 0, 0, PLATE_IMG_R.naturalWidth, PLATE_IMG_R.naturalHeight, totalW - PLATE_CAP_W, 0, PLATE_CAP_W, PLATE_H);
+}
+
+function plateAlphaAt(t) {
+  if (!PLATE || !PLATE.presence) return 0;
+  const p = PLATE.presence;
+  if (t < p.fade_in_start || t > p.fade_out_start + p.fade_out_dur) return 0;
+  if (t < p.fade_in_start + p.fade_in_dur) return (t - p.fade_in_start) / p.fade_in_dur;
+  if (t > p.fade_out_start) return Math.max(0, 1 - (t - p.fade_out_start) / p.fade_out_dur);
+  return 1;
+}
+
+function plateWidthAt(t) {
+  if (!PLATE) return 480;
+  let w = Number(PLATE.initial_width) || 480;
+  for (const tr of (PLATE.transitions || [])) {
+    const t0 = tr.t0 != null ? tr.t0 : tr.t;
+    const t1 = tr.t1 != null ? tr.t1 : (t0 + ((PLATE.animation && PLATE.animation.transition_dur_s) || 0.2));
+    const wTo = tr.w_to != null ? tr.w_to : tr.width;
+    const wFrom = tr.w_from != null ? tr.w_from : w;
+    if (t < t0) break;
+    if (t >= t1) { w = wTo; continue; }
+    const u = Math.max(0, Math.min(1, (t - t0) / Math.max(t1 - t0, 0.001)));
+    const eased = 1 - Math.pow(1 - u, 3);
+    return wFrom + (wTo - wFrom) * eased;
+  }
+  return Number.isFinite(w) ? w : 480;
+}
+
+function easeOverlay(u, ease) {
+  const c = Math.max(0, Math.min(1, u));
+  if (ease === "linear") return c;
+  if (ease === "easeInOutCubic") return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+  return 1 - Math.pow(1 - c, 3);
+}
+
+function evalOverlayPos(o, t) {
+  const r = o.rect_1080p || { x: 0, y: 0 };
+  const kfs = o.keyframes;
+  if (!Array.isArray(kfs) || !kfs.length) return { x: r.x, y: r.y };
+  if (t <= kfs[0].t) return { x: kfs[0].x, y: kfs[0].y };
+  const last = kfs[kfs.length - 1];
+  if (t >= last.t) return { x: last.x, y: last.y };
+  for (let i = 0; i < kfs.length - 1; i++) {
+    const a = kfs[i], b = kfs[i + 1];
+    if (t >= a.t && t <= b.t) {
+      if (b.t <= a.t) return { x: b.x, y: b.y };
+      const e = easeOverlay((t - a.t) / (b.t - a.t), b.ease || "easeOutCubic");
+      return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e };
+    }
+  }
+  return { x: last.x, y: last.y };
+}
+
+const ovEls = {};
+const ovStepEls = {};
+const motionVids = {};
+MANIFEST.overlays.filter(o => o.type === "chapter" || o.type === "fx_card" || o.type === "motion_webm").forEach(o => {
+  let el;
+  if (Array.isArray(o.steps) && o.steps.length) {
+    el = document.createElement("div");
+    el.className = "ext-ov";
+    ovStepEls[o.id] = o.steps.map((st, idx) => {
+      const img = document.createElement("img");
+      img.className = "ext-ov-step" + (idx === 0 ? " step-on" : "");
+      img.src = ASSET_BASE + (st.asset || o.asset);
+      el.appendChild(img);
+      return { el: img, t0: st.t0, t1: st.t1 };
+    });
+  } else {
+    el = o.type === "motion_webm" ? document.createElement("video") : document.createElement("img");
+    el.className = "ext-ov";
+    el.src = ASSET_BASE + o.asset;
+    if (o.type === "motion_webm") { el.muted = true; el.playsInline = true; el.preload = "auto"; motionVids[o.id] = { el, t0: o.t0, t1: o.t1 }; }
+  }
+  el.style.left = o.rect_1080p.x + "px";
+  el.style.top = o.rect_1080p.y + "px";
+  el.style.width = o.rect_1080p.w + "px";
+  el.style.height = o.rect_1080p.h + "px";
+  ovContainer.appendChild(el);
+  ovEls[o.id] = el;
+});
+
+function fmtTime(s) { const m = Math.floor(s / 60), r = (s % 60).toFixed(2).padStart(5, "0"); return String(m).padStart(2, "0") + ":" + r; }
+function fmtMs(s) { const m = Math.floor(s / 60), r = (s % 60).toFixed(3).padStart(6, "0"); return String(m).padStart(2, "0") + ":" + r; }
+
+function syncStageBox() {
+  const bw = videoWrap.clientWidth || 1, bh = videoWrap.clientHeight || 1, ratio = 16 / 9;
+  let rw = bw, rh = bh;
+  if (bw / bh > ratio) rw = bh * ratio; else rh = bw / ratio;
+  stageAnchor.style.left = ((bw - rw) / 2).toFixed(1) + "px";
+  stageAnchor.style.top = ((bh - rh) / 2).toFixed(1) + "px";
+  stageAnchor.style.width = rw.toFixed(1) + "px";
+  stageAnchor.style.height = rh.toFixed(1) + "px";
+  stage1080.style.transform = `scale(${(rw / 1920).toFixed(6)})`;
+}
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncStageBox).observe(videoWrap);
+window.addEventListener("resize", syncStageBox);
+vid.addEventListener("loadedmetadata", syncStageBox);
+syncStageBox();
+
+function findCap(t) {
+  let lo = 0, hi = CAPTIONS.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1, c = CAPTIONS[mid];
+    if (t < c.t0) hi = mid - 1;
+    else if (t > c.t1) lo = mid + 1;
+    else return c;
+  }
+  return null;
+}
+
+function bgmAt(t) {
+  if (!BGM_PLAN) return "-";
+  const intro = BGM_PLAN.intro_duration_seconds || 0;
+  const body = BGM_PLAN.body_duration_seconds || 99999;
+  if (intro > 0 && t < intro) return "片头原音";
+  if (t >= intro + body) return "纯静音片尾";
+  const hits = (BGM_PLAN.segments || []).filter(s => t >= s.master_start_seconds && t <= s.master_end_seconds);
+  return hits.length ? hits.map(h => h.title).join(" × ") : "静音过渡";
+}
+
+const edlPlayBtn = document.getElementById("edl-play");
+const edlNowEl = document.getElementById("edl-now");
+const edlDurEl = document.getElementById("edl-dur");
+const edlTrackWrap = document.getElementById("edl-track-wrap");
+const edlFill = document.getElementById("edl-fill");
+const edlThumb = document.getElementById("edl-thumb");
+const edlMarksEl = document.getElementById("edl-marks");
+const edlRate = document.getElementById("edl-rate");
+const edlMute = document.getElementById("edl-mute");
+const edlVol = document.getElementById("edl-vol");
+const edlFs = document.getElementById("edl-fs");
+const MASTER_DUR = (BGM_PLAN && BGM_PLAN.total_duration_seconds) || (MANIFEST.bound_files && MANIFEST.bound_files.clean_master_video && MANIFEST.bound_files.clean_master_video.duration_seconds) || 0;
+function fmtShort(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+}
+function getDur() { return (Number.isFinite(vid.duration) && vid.duration > 0) ? vid.duration : (MASTER_DUR || 1); }
+(function initCustomBar() {
+  const d = getDur();
+  edlDurEl.textContent = fmtShort(d);
+  const frag = document.createDocumentFragment();
+  MANIFEST.overlays.filter(o => o.type === "fx_card" || o.type === "chapter" || o.type === "motion_webm").forEach(o => {
+    const mk = document.createElement("div");
+    mk.className = "edl-mark";
+    mk.style.left = ((o.t0 / d) * 100).toFixed(3) + "%";
+    mk.style.width = Math.max(0.25, ((o.t1 - o.t0) / d) * 100).toFixed(3) + "%";
+    if (o.type === "chapter") mk.style.background = "rgba(255,255,255,0.28)";
+    frag.appendChild(mk);
+  });
+  edlMarksEl.appendChild(frag);
+  const togglePlay = () => { if (vid.paused || vid.ended) vid.play().catch(() => {}); else vid.pause(); };
+  vid.addEventListener("click", togglePlay);
+  edlPlayBtn.addEventListener("click", togglePlay);
+  vid.addEventListener("play", () => { edlPlayBtn.textContent = "⏸ 暂停"; });
+  vid.addEventListener("pause", () => { edlPlayBtn.textContent = "▶ 播放"; });
+  vid.addEventListener("loadedmetadata", () => { edlDurEl.textContent = fmtShort(getDur()); });
+  let dragging = false;
+  const seekX = (cx) => {
+    const r = edlTrackWrap.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (cx - r.left) / Math.max(r.width, 1)));
+    vid.currentTime = ratio * getDur();
+    updateFrame();
+  };
+  edlTrackWrap.addEventListener("pointerdown", e => { dragging = true; edlTrackWrap.setPointerCapture(e.pointerId); seekX(e.clientX); });
+  edlTrackWrap.addEventListener("pointermove", e => { if (dragging) seekX(e.clientX); });
+  edlTrackWrap.addEventListener("pointerup", () => { dragging = false; });
+  edlTrackWrap.addEventListener("pointercancel", () => { dragging = false; });
+  edlRate.addEventListener("change", () => { vid.playbackRate = Number(edlRate.value) || 1; });
+  edlVol.addEventListener("input", () => { vid.volume = Number(edlVol.value); vid.muted = vid.volume === 0; edlMute.textContent = vid.muted ? "🔇" : "🔊"; });
+  edlMute.addEventListener("click", () => { vid.muted = !vid.muted; edlMute.textContent = vid.muted ? "🔇" : "🔊"; });
+  edlFs.addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else (videoWrap.requestFullscreen ? videoWrap.requestFullscreen() : vid.requestFullscreen()).catch(() => {});
+  });
+  window.addEventListener("keydown", e => {
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+    else if (e.code === "ArrowLeft") { e.preventDefault(); vid.currentTime = Math.max(0, (vid.currentTime || 0) - 5); updateFrame(); }
+    else if (e.code === "ArrowRight") { e.preventDefault(); vid.currentTime = Math.min(getDur(), (vid.currentTime || 0) + 5); updateFrame(); }
+  });
+})();
+
+let lastCapId = null;
+function updateFrame() {
+  const t = vid.currentTime || 0;
+  document.getElementById("tm-time").textContent = fmtMs(t);
+  edlNowEl.textContent = fmtShort(t);
+  const pct = Math.max(0, Math.min(100, (t / getDur()) * 100));
+  edlFill.style.width = pct.toFixed(3) + "%";
+  edlThumb.style.left = pct.toFixed(3) + "%";
+  const activeIds = [];
+
+  const pVis = layerEnabled.plate && (!plateOv || itemEnabled[plateOv.id]);
+  const pAlpha = pVis ? plateAlphaAt(t) : 0;
+  const pw = plateWidthAt(t);
+  plateLayer.style.opacity = pAlpha.toFixed(4);
+  if (pAlpha > 0) { renderPlateCanvas(pw); if (plateOv) activeIds.push(plateOv.id); }
+  document.getElementById("tm-pw").textContent = pAlpha > 0 ? Math.round(pw) + " px" : "隐藏";
+
+  const subOv = MANIFEST.overlays.find(o => o.type === "subtitle");
+  const cap = findCap(t);
+  const sVis = layerEnabled.subtitle && (!subOv || itemEnabled[subOv.id]) && cap;
+  if (sVis) {
+    subLayer.style.display = "flex";
+    subZh.textContent = cap.zh;
+    subEn.textContent = cap.en || "";
+    if (subOv) activeIds.push(subOv.id);
+  } else {
+    subLayer.style.display = "none";
+  }
+  const cid = cap ? cap.id : null;
+  document.getElementById("tm-cid").textContent = cid || "-";
+  if (cid !== lastCapId) {
+    if (lastCapId) { const old = document.querySelector(`.cap-row[data-cid="${lastCapId}"]`); if (old) old.classList.remove("active-cap"); }
+    if (cid) { const cur = document.querySelector(`.cap-row[data-cid="${cid}"]`); if (cur) cur.classList.add("active-cap"); }
+    lastCapId = cid;
+  }
+
+  for (const o of MANIFEST.overlays) {
+    if (o.type !== "chapter" && o.type !== "fx_card" && o.type !== "motion_webm") continue;
+    const layerKey = o.type === "motion_webm" ? "fx_card" : o.type;
+    const on = layerEnabled[layerKey] && itemEnabled[o.id] && t >= o.t0 && t <= o.t1;
+    const hostEl = ovEls[o.id];
+    hostEl.classList.toggle("on", on);
+    if (on && Array.isArray(o.keyframes) && o.keyframes.length) {
+      const pos = evalOverlayPos(o, t);
+      hostEl.style.left = pos.x.toFixed(2) + "px";
+      hostEl.style.top = pos.y.toFixed(2) + "px";
+    }
+    if (on && ovStepEls[o.id]) {
+      const steps = ovStepEls[o.id];
+      let activeIdx = steps.length - 1;
+      for (let i = 0; i < steps.length; i++) {
+        if (t < steps[i].t1 || i === steps.length - 1) { activeIdx = i; break; }
+      }
+      steps.forEach((st, idx) => st.el.classList.toggle("step-on", idx === activeIdx));
+    }
+    if (o.type === "motion_webm") {
+      const mv = motionVids[o.id].el;
+      if (on) {
+        const localT = Math.max(0, t - o.t0);
+        if (mv.playbackRate !== vid.playbackRate) mv.playbackRate = vid.playbackRate;
+        if (Math.abs((mv.currentTime || 0) - localT) > 0.18) { try { mv.currentTime = localT; } catch (_) {} }
+        if (!vid.paused && mv.paused) mv.play().catch(() => {});
+        else if (vid.paused && !mv.paused) mv.pause();
+      } else if (!mv.paused) {
+        mv.pause();
+      }
+    }
+    if (on) activeIds.push(o.id);
+    const card = document.querySelector(`.ov-item[data-oid="${o.id}"]`);
+    if (card) card.classList.toggle("active-now", on);
+  }
+  document.getElementById("tm-ov").textContent = activeIds.length ? activeIds.join(", ") : "无";
+  document.getElementById("tm-bgm").textContent = bgmAt(t);
+}
+
+// 60 fps requestAnimationFrame loop ONLY while playing (zero idle CPU polling when paused!)
+let rafId = null;
+function rafLoop() {
+  updateFrame();
+  if (!vid.paused && !vid.ended) rafId = requestAnimationFrame(rafLoop);
+  else rafId = null;
+}
+vid.addEventListener("play", () => { if (rafId === null) rafId = requestAnimationFrame(rafLoop); });
+vid.addEventListener("pause", () => { if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; } updateFrame(); });
+vid.addEventListener("ended", () => { if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; } updateFrame(); });
+vid.addEventListener("seeked", updateFrame);
+vid.addEventListener("loadedmetadata", updateFrame);
+
+function jumpTo(sec, play) {
+  vid.currentTime = Math.max(0, Math.min(vid.duration || 99999, sec));
+  if (play) vid.play().catch(() => {}); else vid.pause();
+  updateFrame();
+}
+
+function switchTab(name) {
+  ["ov", "cap", "note", "bgm"].forEach(k => {
+    document.getElementById("tab-" + k).classList.toggle("active", k === name);
+    document.getElementById("panel-" + k).style.display = k === name ? "flex" : "none";
+  });
+}
+
+function locateCurrentCaption() {
+  if (!CAPTIONS.length) return;
+  const t = vid.currentTime || 0;
+  let target = findCap(t) || CAPTIONS.find(c => c.t1 >= t) || CAPTIONS[CAPTIONS.length - 1];
+  switchTab("cap");
+  const el = document.querySelector(`.cap-row[data-cid="${target.id}"]`);
+  if (el) {
+    const box = document.getElementById("panel-cap");
+    box.scrollTop = Math.max(0, el.offsetTop - box.offsetTop - (box.clientHeight - el.offsetHeight) / 2);
+    el.classList.add("locate-flash");
+    setTimeout(() => el.classList.remove("locate-flash"), 900);
+  }
+}
+
+function buildQuickJumpBar() {
+  const row = document.getElementById("qa-row");
+  row.innerHTML = `<span class="qa-label">快捷抽检：</span><button class="btn" onclick="jumpTo(0.2, true)">片头</button>`;
+  MANIFEST.overlays.filter(o => o.type === "chapter" || o.type === "fx_card" || o.type === "motion_webm").forEach(o => {
+    const cls = o.type === "chapter" ? "btn primary" : "btn fx-btn";
+    const tJump = +(o.t0 + Math.min(1.5, (o.t1 - o.t0) * 0.2)).toFixed(1);
+    const play = o.type === "motion_webm";
+    const b = document.createElement("button");
+    b.className = cls;
+    b.textContent = o.id;
+    b.title = o.name;
+    b.onclick = () => jumpTo(tJump, play);
+    row.appendChild(b);
+  });
+  if (BGM_PLAN && BGM_PLAN.body_duration_seconds) {
+    const outroT = +((BGM_PLAN.intro_duration_seconds || 0) + BGM_PLAN.body_duration_seconds + 0.5).toFixed(1);
+    const bOut = document.createElement("button");
+    bOut.className = "btn"; bOut.textContent = "片尾静音";
+    bOut.onclick = () => jumpTo(outroT, true);
+    row.appendChild(bOut);
+  }
+  const bLoc = document.createElement("button");
+  bLoc.className = "btn primary"; bLoc.id = "btn-locate-cap"; bLoc.textContent = "定位当前字幕";
+  bLoc.onclick = locateCurrentCaption;
+  row.appendChild(bLoc);
+}
+
+function updateNoteBadges() {
+  const capCount = Object.values(captionNotes).filter(v => v && v.trim()).length;
+  document.getElementById("tab-cap").textContent = capCount ? `双语字幕(${CAPTIONS.length}·注${capCount})` : `双语字幕(${CAPTIONS.length})`;
+  document.getElementById("tab-note").textContent = `时点批注(${timeNotes.length})`;
+}
+
+function refreshGate() {
+  const vals = Object.values(approvalState);
+  const ok = vals.filter(v => v.status === "已通过").length;
+  const tot = vals.length;
+  const pill = document.getElementById("gate-pill");
+  pill.textContent = ok === tot ? `审批进度：${ok} / ${tot} 已通过（可进入阶段 6 烧录）` : `审批进度：${ok} / ${tot} 已通过（门禁锁定）`;
+  pill.classList.toggle("ready", ok === tot);
+}
+
+function renderTimeNotesPanel() {
+  const p = document.getElementById("panel-note");
+  p.innerHTML = "";
+  const comp = document.createElement("div");
+  comp.className = "tn-composer";
+  comp.innerHTML = `
+    <div style="font-size:12px;font-weight:700;color:var(--gold);">添加时点 / 区间批注</div>
+    <div class="tn-row">
+      <button class="btn" id="btn-tn-start">设起点 (${rangeStart === null ? "当前" : fmtTime(rangeStart)})</button>
+      <button class="btn" id="btn-tn-end">设终点 (${rangeEnd === null ? "无" : fmtTime(rangeEnd)})</button>
+      <button class="btn" id="btn-tn-clear">重置区间</button>
+    </div>
+    <textarea id="tn-text" class="tn-input" placeholder="输入画面、音量、节奏或删剪批注..."></textarea>
+    <div class="tn-row" style="justify-content:space-between;">
+      <span style="font-size:11px;color:var(--muted);">留空起点则自动记录当前播放时刻</span>
+      <button class="btn primary" id="btn-tn-add">保存批注</button>
+    </div>
+  `;
+  p.appendChild(comp);
+  comp.querySelector("#btn-tn-start").onclick = () => { rangeStart = +(vid.currentTime || 0).toFixed(2); renderTimeNotesPanel(); };
+  comp.querySelector("#btn-tn-end").onclick = () => { rangeEnd = +(vid.currentTime || 0).toFixed(2); renderTimeNotesPanel(); };
+  comp.querySelector("#btn-tn-clear").onclick = () => { rangeStart = null; rangeEnd = null; renderTimeNotesPanel(); };
+  comp.querySelector("#btn-tn-add").onclick = () => {
+    const txt = comp.querySelector("#tn-text").value.trim();
+    if (!txt) return;
+    const t0 = rangeStart !== null ? rangeStart : +(vid.currentTime || 0).toFixed(2);
+    const t1 = rangeEnd !== null && rangeEnd >= t0 ? rangeEnd : null;
+    timeNotes.push({ id: "TN-" + String(timeNotes.length + 1).padStart(2, "0"), t0, t1, text: txt, created_at: new Date().toISOString() });
+    rangeStart = null; rangeEnd = null;
+    scheduleSave(); updateNoteBadges(); renderTimeNotesPanel();
+  };
+  timeNotes.forEach((n, idx) => {
+    const card = document.createElement("div");
+    card.className = "tn-card";
+    const spanTxt = n.t1 !== null ? `${fmtTime(n.t0)} – ${fmtTime(n.t1)}` : fmtTime(n.t0);
+    card.innerHTML = `<div class="ov-top"><span class="ov-id">${n.id} · ${spanTxt}</span><div style="display:flex;gap:4px;"><button class="btn" data-jump="${n.t0}">跳转</button><button class="btn danger" data-del="${idx}">删除</button></div></div><div style="font-size:12px;color:#eef1f7;white-space:pre-wrap;">${n.text.replace(/</g, "&lt;")}</div>`;
+    card.querySelector("[data-jump]").onclick = () => jumpTo(n.t0, false);
+    card.querySelector("[data-del]").onclick = () => { timeNotes.splice(idx, 1); scheduleSave(); updateNoteBadges(); renderTimeNotesPanel(); };
+    p.appendChild(card);
+  });
+}
+
+function renderPanels() {
+  const pOv = document.getElementById("panel-ov");
+  pOv.innerHTML = "";
+  MANIFEST.overlays.forEach(o => {
+    const st = approvalState[o.id];
+    const cls = st.status === "已通过" ? "st-approved" : (st.status === "需修改" ? "st-revise" : "st-pending");
+    const div = document.createElement("div");
+    div.className = "ov-item " + cls;
+    div.dataset.oid = o.id;
+    const badges = [];
+    if (Array.isArray(o.steps) && o.steps.length) badges.push(`分步×${o.steps.length}`);
+    if (Array.isArray(o.keyframes) && o.keyframes.length >= 2) badges.push(`位移×${o.keyframes.length}`);
+    const badgeStr = badges.length ? ` · ${badges.join(" / ")}` : "";
+    div.innerHTML = `
+      <div class="ov-top"><span class="ov-id">${o.id} · ${o.type}${badgeStr}</span><span class="ov-ver">${o.version || "v1"} · ${fmtTime(o.t0)}–${fmtTime(o.t1)}</span></div>
+      <div class="ov-title">${o.name}</div>
+      <div class="ov-meta">${o.summary || ""}</div>
+      <div class="ov-ctrl">
+        <button class="btn" onclick="jumpTo(${o.t0 + 0.3}, ${o.type === "motion_webm" || (Array.isArray(o.keyframes) && o.keyframes.length >= 2)})">跳转预览</button>
+        <label class="tog"><input type="checkbox" ${itemEnabled[o.id] ? "checked" : ""} onchange="itemEnabled['${o.id}']=this.checked;updateFrame();" /> 显示</label>
+        <select onchange="approvalState['${o.id}'].status=this.value;scheduleSave();renderPanels();refreshGate();">
+          <option value="待审" ${st.status==="待审"?"selected":""}>待审</option>
+          <option value="已通过" ${st.status==="已通过"?"selected":""}>已通过</option>
+          <option value="需修改" ${st.status==="需修改"?"selected":""}>需修改</option>
+        </select>
+      </div>
+      <input class="ov-note" type="text" value="${(st.note||"").replace(/"/g,'&quot;')}" placeholder="填写修改意见..." oninput="approvalState['${o.id}'].note=this.value;scheduleSave();" />
+    `;
+    pOv.appendChild(div);
+  });
+
+  const pBgm = document.getElementById("panel-bgm");
+  pBgm.innerHTML = "";
+  if (BGM_PLAN) {
+    pBgm.innerHTML = `<div class="ov-item st-approved"><div class="ov-title">${BGM_PLAN.unique_tracks_count || 0} 首独立曲目 · ${BGM_PLAN.arranged_segments_count || 0} 段编排 · 零压限纯线性恒定铺底</div><div class="ov-meta">目标：${BGM_PLAN.target_bgm_lufs} LUFS（实测 ${BGM_PLAN.measured_bgm_bed_lufs} LUFS），片尾静音 ${BGM_PLAN.master_measured ? BGM_PLAN.master_measured.outro_max_volume_db : "-"} dB。</div></div>`;
+    (BGM_PLAN.segments || []).forEach(s => {
+      const div = document.createElement("div");
+      div.className = "ov-item";
+      div.innerHTML = `<div class="ov-top"><span class="ov-id">段 ${s.segment_index}｜${s.title}</span><span class="ov-ver">${fmtTime(s.master_start_seconds)}–${fmtTime(s.master_end_seconds)}</span></div><div class="ov-meta">${s.section || ""}<br>文件：${s.filename || ""}<br>源响度 ${s.measured_source_lufs} LUFS · 增益 ${s.gain_db > 0 ? '+' : ''}${s.gain_db} dB</div><div><button class="btn" onclick="jumpTo(${s.master_start_seconds + 1.0}, true)">试听本段</button></div>`;
+      pBgm.appendChild(div);
+    });
+  }
+
+  const pCap = document.getElementById("panel-cap");
+  pCap.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  CAPTIONS.forEach(c => {
+    const noteVal = captionNotes[c.id] || "";
+    const row = document.createElement("div");
+    row.className = "cap-row" + (noteVal.trim() ? " has-note" : "");
+    row.dataset.cid = c.id;
+    const head = document.createElement("div");
+    head.className = "cap-head";
+    head.innerHTML = `<span class="cid">${c.id}</span><span class="ctime">${fmtTime(c.t0)}–${fmtTime(c.t1)}</span>`;
+    head.onclick = () => jumpTo(c.t0, true);
+    const body = document.createElement("div");
+    body.className = "cap-body";
+    body.innerHTML = `<div>${c.zh}</div><div class="cen">${c.en || ""}</div>`;
+    body.onclick = () => jumpTo(c.t0, true);
+    const ta = document.createElement("textarea");
+    ta.className = "cap-note";
+    ta.rows = 1;
+    ta.placeholder = "添加本条字幕批注（校字/删剪/配图）...";
+    ta.value = noteVal;
+    ta.addEventListener("input", () => {
+      const v = ta.value;
+      if (v.trim()) { captionNotes[c.id] = v; row.classList.add("has-note"); }
+      else { delete captionNotes[c.id]; row.classList.remove("has-note"); }
+      updateNoteBadges(); scheduleSave();
+    });
+    row.appendChild(head); row.appendChild(body); row.appendChild(ta);
+    frag.appendChild(row);
+  });
+  pCap.appendChild(frag);
+  renderTimeNotesPanel();
+  updateNoteBadges();
+}
+
+["subtitle", "plate", "chapter", "fx_card"].forEach(k => {
+  document.getElementById("tg-" + k).addEventListener("change", e => { layerEnabled[k] = e.target.checked; updateFrame(); });
+});
+document.getElementById("btn-approve-all").addEventListener("click", () => {
+  Object.keys(approvalState).forEach(k => approvalState[k].status = "已通过");
+  scheduleSave(); renderPanels(); refreshGate();
+});
+document.getElementById("btn-export").addEventListener("click", () => {
+  const payload = { manifest_version: MANIFEST.manifest_version, exported_at: new Date().toISOString(), approvals: approvalState, caption_notes: captionNotes, time_notes: timeNotes };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2) + "\n"], { type: "application/json" }));
+  a.download = EXPORT_FILENAME;
+  a.click();
+});
+
+buildQuickJumpBar();
+renderPanels();
+refreshGate();
+updateFrame();
+</script>
+</body>
+</html>

@@ -1,0 +1,871 @@
+{
+  "schema_version": 2,
+  "updated_at": "2026-12-20",
+  "description": "工作区唯一可复用模板索引（templates/ + tools/）。零反向依赖 Project output/；已取消独立 sample/ 目录，旧样板统一归档在 templates/archive/。",
+  "boundaries": {
+    "asset_roots": {
+      "official_assets": "poe-knowledge/",
+      "reusable_templates": "templates/",
+      "delivered_outputs": "Project output/"
+    },
+    "template_sources": [
+      "templates/card/poe2-subtitle-plates/",
+      "templates/card/card-renderer-previews/",
+      "templates/card/desecrated-video-preview/",
+      "templates/doc/style-templates/",
+      "templates/doc/crafting-v4/",
+      "templates/doc/guide-sample/",
+      "templates/video/standard-bumper/",
+      "templates/video/personal-bumper/",
+      "tools/card-renderer/",
+      "tools/video-tools/"
+    ],
+    "archive_only_paths": [
+      "templates/archive/"
+    ],
+    "delivered_output_roots": [
+      "Project output/"
+    ],
+    "rules": [
+      "三目录唯一归口：poe-knowledge/ 存官方原始素材（图标/UI纹理边框/官图/数据），templates/ 存可复用模板与定稿预览，Project output/ 存具体任务交付成品。",
+      "严禁把 Project output/ 当作默认模板库套用或覆盖；仅在用户明确授权基于某成品派生新版本时保留原件并记录派生关系。",
+      "templates/archive/ 仅存已被新体系取代的历史归档样板，仅供查阅，不得当作现行模板修改。",
+      "用户指定名称或别名与现行可复用模板完全匹配时，必须直接复用该模板，严禁仅凭名称自行重造替代设计。",
+      "存在多个合理候选或未找到可用模板时，必须说明搜索范围并询问用户，严禁静默猜测或自造新模板。"
+    ]
+  },
+  "templates": [
+    {
+      "id": "subtitle-plate/01_瓦尔猩红铁框",
+      "name": "瓦尔猩红铁框",
+      "en_name": "Vaal Crimson Iron",
+      "aliases": [
+        "01",
+        "01_瓦尔猩红铁框",
+        "01_瓦尔猩红铁框.png",
+        "瓦尔猩红铁框",
+        "plate01",
+        "Vaal Crimson Iron"
+      ],
+      "category": "subtitle-plate",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-05",
+      "purpose": "经典暗黑红丝绒＋锻铁尖翼字幕挡板，压字力强，适合常规或密文背景双语字幕。",
+      "scope": "1920x1080 视频底部双语字幕挡板（单 Canvas 整数像素合成，禁止 3-img flex 拼接）",
+      "source_path": "templates/card/poe2-subtitle-plates/plates/01_瓦尔猩红铁框.png",
+      "spec_path": "templates/card/poe2-subtitle-plates/plates-spec.json",
+      "preview_path": "templates/card/poe2-subtitle-plates/previews/01_瓦尔猩红铁框_1080p预览.png",
+      "entrypoint": "从 templates/card/poe2-subtitle-plates/plates/01_瓦尔猩红铁框.png 与 plates-spec.json（id=01）读取参数；单期改动另存至项目 assets/",
+      "default_for_category": false
+    },
+    {
+      "id": "subtitle-plate/02_奥瑞亚鎏金雕纹",
+      "name": "奥瑞亚鎏金雕纹",
+      "en_name": "Oriath Gilded Filigree",
+      "aliases": [
+        "02",
+        "02_奥瑞亚鎏金雕纹",
+        "02_奥瑞亚鎏金雕纹.png",
+        "奥瑞亚鎏金雕纹",
+        "plate02",
+        "Oriath Gilded Filigree"
+      ],
+      "category": "subtitle-plate",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-05",
+      "purpose": "巴洛克古金雕纹＋上下徽章字幕挡板，适合重磅专题与正式解说。",
+      "scope": "1920x1080 视频底部双语字幕挡板（5slice）",
+      "source_path": "templates/card/poe2-subtitle-plates/plates/02_奥瑞亚鎏金雕纹.png",
+      "spec_path": "templates/card/poe2-subtitle-plates/plates-spec.json",
+      "preview_path": "templates/card/poe2-subtitle-plates/previews/02_奥瑞亚鎏金雕纹_1080p预览.png",
+      "entrypoint": "从 templates/card/poe2-subtitle-plates/plates/02_奥瑞亚鎏金雕纹.png 与 plates-spec.json（id=02）读取参数",
+      "default_for_category": false
+    },
+    {
+      "id": "subtitle-plate/03_传奇暗金棕铜",
+      "name": "传奇暗金棕铜",
+      "en_name": "Unique Bronze Relic",
+      "aliases": [
+        "03",
+        "03_传奇暗金棕铜",
+        "03_传奇暗金棕铜.png",
+        "传奇暗金棕铜",
+        "plate03",
+        "Unique Bronze Relic"
+      ],
+      "category": "subtitle-plate",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-05",
+      "purpose": "暗金装备锤纹古铜＋琥珀铆钉字幕挡板，与暖金字幕天然呼应。",
+      "scope": "1920x1080 视频底部双语字幕挡板（3slice）",
+      "source_path": "templates/card/poe2-subtitle-plates/plates/03_传奇暗金棕铜.png",
+      "spec_path": "templates/card/poe2-subtitle-plates/plates-spec.json",
+      "preview_path": "templates/card/poe2-subtitle-plates/previews/03_传奇暗金棕铜_1080p预览.png",
+      "entrypoint": "从 templates/card/poe2-subtitle-plates/plates/03_传奇暗金棕铜.png 与 plates-spec.json（id=03）读取参数",
+      "default_for_category": false
+    },
+    {
+      "id": "subtitle-plate/04_深渊绿焰石碑",
+      "name": "深渊绿焰石碑",
+      "en_name": "Abyssal Desecrated Stone",
+      "aliases": [
+        "04",
+        "04_深渊绿焰石碑",
+        "04_深渊绿焰石碑.png",
+        "深渊绿焰石碑",
+        "plate04",
+        "Abyssal Desecrated Stone"
+      ],
+      "category": "subtitle-plate",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2"
+      ],
+      "version": "2026-12-05",
+      "purpose": "玄武岩石雕＋微光翠绿亵渎符文字幕挡板，适合 PoE2 工艺/词缀向视频。",
+      "scope": "1920x1080 视频底部双语字幕挡板（3slice）",
+      "source_path": "templates/card/poe2-subtitle-plates/plates/04_深渊绿焰石碑.png",
+      "spec_path": "templates/card/poe2-subtitle-plates/plates-spec.json",
+      "preview_path": "templates/card/poe2-subtitle-plates/previews/04_深渊绿焰石碑_1080p预览.png",
+      "entrypoint": "从 templates/card/poe2-subtitle-plates/plates/04_深渊绿焰石碑.png 与 plates-spec.json（id=04）读取参数",
+      "default_for_category": false
+    },
+    {
+      "id": "subtitle-plate/05_骑士圣殿金钢",
+      "name": "骑士圣殿金钢",
+      "en_name": "Knight Templar Steel",
+      "aliases": [
+        "05",
+        "05_骑士圣殿金钢",
+        "05_骑士圣殿金钢.png",
+        "骑士圣殿金钢",
+        "骑士05",
+        "plate05",
+        "Knight Templar Steel"
+      ],
+      "category": "subtitle-plate",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-05",
+      "purpose": "拉丝冷钢＋低饱和圣殿金边＋顶部小盾徽字幕挡板，适合骑士/硬核机制讲解。",
+      "scope": "1920x1080 视频底部双语字幕挡板（5slice，textCenterYRel=0.542）",
+      "source_path": "templates/card/poe2-subtitle-plates/plates/05_骑士圣殿金钢.png",
+      "spec_path": "templates/card/poe2-subtitle-plates/plates-spec.json",
+      "preview_path": "templates/card/poe2-subtitle-plates/previews/05_骑士圣殿金钢_1080p预览.png",
+      "entrypoint": "从 templates/card/poe2-subtitle-plates/plates/05_骑士圣殿金钢.png 与 plates-spec.json（id=05）读取参数",
+      "default_for_category": false
+    },
+    {
+      "id": "subtitle-plate/06_裂隙紫晶黑曜",
+      "name": "裂隙紫晶黑曜",
+      "en_name": "Breach Amethyst Obsidian",
+      "aliases": [
+        "06",
+        "06_裂隙紫晶黑曜",
+        "06_裂隙紫晶黑曜.png",
+        "裂隙紫晶黑曜",
+        "plate06",
+        "Breach Amethyst Obsidian"
+      ],
+      "category": "subtitle-plate",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-05",
+      "purpose": "修长黑曜石条＋紫晶矛尖字幕挡板，占高克制、利落现代。",
+      "scope": "1920x1080 视频底部双语字幕挡板（uniform）",
+      "source_path": "templates/card/poe2-subtitle-plates/plates/06_裂隙紫晶黑曜.png",
+      "spec_path": "templates/card/poe2-subtitle-plates/plates-spec.json",
+      "preview_path": "templates/card/poe2-subtitle-plates/previews/06_裂隙紫晶黑曜_1080p预览.png",
+      "entrypoint": "从 templates/card/poe2-subtitle-plates/plates/06_裂隙紫晶黑曜.png 与 plates-spec.json（id=06）读取参数",
+      "default_for_category": false
+    },
+    {
+      "id": "subtitle-plate/07_卡古兰符文寒铁",
+      "name": "卡古兰符文寒铁",
+      "en_name": "Kalguuran Runic Iron",
+      "aliases": [
+        "07",
+        "07_卡古兰符文寒铁",
+        "07_卡古兰符文寒铁.png",
+        "卡古兰符文寒铁",
+        "plate07",
+        "Kalguuran Runic Iron"
+      ],
+      "category": "subtitle-plate",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-05",
+      "purpose": "北欧几何刻线锻铁＋做旧古金角扣字幕挡板，机械硬朗风。",
+      "scope": "1920x1080 视频底部双语字幕挡板（5slice）",
+      "source_path": "templates/card/poe2-subtitle-plates/plates/07_卡古兰符文寒铁.png",
+      "spec_path": "templates/card/poe2-subtitle-plates/plates-spec.json",
+      "preview_path": "templates/card/poe2-subtitle-plates/previews/07_卡古兰符文寒铁_1080p预览.png",
+      "entrypoint": "从 templates/card/poe2-subtitle-plates/plates/07_卡古兰符文寒铁.png 与 plates-spec.json（id=07）读取参数",
+      "default_for_category": false
+    },
+    {
+      "id": "subtitle-plate/08_极简暗金细线",
+      "name": "极简暗金细线",
+      "en_name": "Minimal PoE2 Dark Gold",
+      "aliases": [
+        "08",
+        "08_极简暗金细线",
+        "08_极简暗金细线.png",
+        "极简暗金细线",
+        "plate08",
+        "Minimal PoE2 Dark Gold"
+      ],
+      "category": "subtitle-plate",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-05",
+      "purpose": "PoE2 原生悬浮窗双层暗金细线字幕挡板，极简克制零视觉干扰。",
+      "scope": "1920x1080 视频底部双语字幕挡板（3slice，须用单 Canvas 整数像素合成）",
+      "source_path": "templates/card/poe2-subtitle-plates/plates/08_极简暗金细线.png",
+      "spec_path": "templates/card/poe2-subtitle-plates/plates-spec.json",
+      "preview_path": "templates/card/poe2-subtitle-plates/previews/08_极简暗金细线_1080p预览.png",
+      "entrypoint": "从 templates/card/poe2-subtitle-plates/plates/08_极简暗金细线.png 与 plates-spec.json（id=08）读取参数",
+      "default_for_category": false
+    },
+    {
+      "id": "subtitle-plate/09_官网鎏金缎带",
+      "name": "官网鎏金缎带",
+      "en_name": "Official PoE2 Gold Ribbon",
+      "aliases": [
+        "09",
+        "09_官网鎏金缎带",
+        "09_官网鎏金缎带.png",
+        "官网鎏金缎带",
+        "官网挡板",
+        "默认",
+        "默认挡板",
+        "默认字幕挡板",
+        "default",
+        "plate09",
+        "gold-button",
+        "back-to-site",
+        "Official PoE2 Gold Ribbon"
+      ],
+      "category": "subtitle-plate",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-19",
+      "purpose": "默认字幕挡板（已定稿方案C）：取自《流放之路 2》官网原版 .poe2-button-gold（gold-button.webp ＋ gold-button-notches.webp），保留 100% 官网哥特金属尖翼、古铜边角与上下中心菱尖，内底压暗为深炭黑曜石以直接适配现行暖金/白描边双语字幕。",
+      "scope": "1920x1080 视频底部双语字幕默认挡板（5slice / 支持直接基于 poe-knowledge/icons/poe2/ui/frames/ggg_poe2_common_buttons_gold-button*.webp 自适应宽度合成）",
+      "source_path": "templates/card/poe2-subtitle-plates/plates/09_官网鎏金缎带.png",
+      "spec_path": "templates/card/poe2-subtitle-plates/plates-spec.json",
+      "preview_path": "templates/card/poe2-subtitle-plates/previews/09_官网鎏金缎带_1080p预览.png",
+      "official_source_assets": [
+        "poe-knowledge/icons/poe2/ui/frames/ggg_poe2_common_buttons_gold-button.webp",
+        "poe-knowledge/icons/poe2/ui/frames/ggg_poe2_common_buttons_gold-button-notches.webp"
+      ],
+      "entrypoint": "默认字幕挡板：从 templates/card/poe2-subtitle-plates/plates/09_官网鎏金缎带.png 与 plates-spec.json（id=09）读取参数，或由 poe-knowledge/icons/poe2/ui/frames/ggg_poe2_common_buttons_gold-button.webp + gold-button-notches.webp 动态合成；单期改动另存至项目 assets/",
+      "default_for_category": true
+    },
+    {
+      "id": "subtitle-plate/10_官网羊皮金带",
+      "name": "官网羊皮金带",
+      "en_name": "Official PoE2 Gold Ribbon Original",
+      "aliases": [
+        "10",
+        "10_官网羊皮金带",
+        "10_官网羊皮金带.png",
+        "官网羊皮金带",
+        "原色羊皮",
+        "官网原色挡板",
+        "方案B",
+        "plate10",
+        "gold-button-original",
+        "Official PoE2 Gold Ribbon Original"
+      ],
+      "category": "subtitle-plate",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-20",
+      "purpose": "保留方案B：100% 还原《流放之路 2》官网原版 .poe2-button-gold（gold-button.webp ＋ gold-button-notches.webp）做旧羊皮金底＋哥特金属尖翼＋上下中心菱尖，搭配现行暖金/白描边双语字幕。",
+      "scope": "1920x1080 视频底部双语字幕可选挡板（5slice / 原色羊皮金底）",
+      "source_path": "templates/card/poe2-subtitle-plates/plates/10_官网羊皮金带.png",
+      "spec_path": "templates/card/poe2-subtitle-plates/plates-spec.json",
+      "preview_path": "templates/card/poe2-subtitle-plates/previews/10_官网羊皮金带_1080p预览.png",
+      "official_source_assets": [
+        "poe-knowledge/icons/poe2/ui/frames/ggg_poe2_common_buttons_gold-button.webp",
+        "poe-knowledge/icons/poe2/ui/frames/ggg_poe2_common_buttons_gold-button-notches.webp"
+      ],
+      "entrypoint": "从 templates/card/poe2-subtitle-plates/plates/10_官网羊皮金带.png 与 plates-spec.json（id=10）读取参数；单期改动另存至项目 assets/",
+      "default_for_category": false
+    },
+    {
+      "id": "card/gear-large",
+      "name": "静态装备大图卡（card-renderer gear-large）",
+      "en_name": "Static Gear Card Large",
+      "aliases": [
+        "gear-large",
+        "gear",
+        "装备大图卡",
+        "静态装备大图卡",
+        "静态装备卡大图",
+        "攻略装备大图卡"
+      ],
+      "category": "card-gear-large",
+      "parent_category": "card-gear",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-07",
+      "purpose": "PoE1/PoE2 攻略静态装备词缀大图卡（左侧珊瑚红/天蓝 T 级对齐、工艺冰蓝光晕、亵渎深渊绿光晕、符文与赋予技能完整展示）。",
+      "scope": "攻略文档配图、静态装备展示；同一份 JSON 可与 gear-small 共享。",
+      "source_path": "tools/card-renderer/templates/index.mjs",
+      "preview_path": "templates/card/card-renderer-previews/gear-large.png",
+      "entrypoint": "tools/card-renderer/render-card.cmd --template gear-large --data <input.json> --out <output.png>",
+      "default_for_category": true
+    },
+    {
+      "id": "card/gear-small",
+      "name": "静态装备小图卡（card-renderer gear-small）",
+      "en_name": "Static Gear Card Small",
+      "aliases": [
+        "gear-small",
+        "装备小图卡",
+        "静态装备小图卡",
+        "静态装备卡小图",
+        "攻略装备小图卡",
+        "紧凑装备卡"
+      ],
+      "category": "card-gear-small",
+      "parent_category": "card-gear",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-07",
+      "purpose": "PoE1/PoE2 攻略静态装备词缀紧凑小图卡（隐藏空词缀、不带镶嵌图标，与 gear-large 共享同一份 JSON）。",
+      "scope": "攻略表格、多件装备并列展示、窄屏速览。",
+      "source_path": "tools/card-renderer/templates/index.mjs",
+      "preview_path": "templates/card/card-renderer-previews/gear-small.png",
+      "entrypoint": "tools/card-renderer/render-card.cmd --template gear-small --data <input.json> --out <output.png>",
+      "default_for_category": true
+    },
+    {
+      "id": "card/gear-desecrated-video",
+      "name": "PoE2 亵渎动效装备卡（irongrasp-demo）",
+      "en_name": "PoE2 Desecrated Animated Gear Card",
+      "aliases": [
+        "irongrasp-demo",
+        "irongrasp",
+        "亵渎动效装备卡",
+        "亵渎符文装备卡",
+        "装备卡动效",
+        "工艺词缀动效卡"
+      ],
+      "category": "card-gear-video",
+      "parent_category": "card-gear",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2"
+      ],
+      "version": "2026-12-04",
+      "purpose": "PoE2 工艺/词缀档位动态讲解卡（含稀有度配色、前后缀横线分组、T 级数值范围、官方绿色亵渎符文逐帧动画及 --cue-plan 字幕触发点）。",
+      "scope": "PoE2 装备工艺教学视频镜头与同源静态预览帧（强制校验单件装备亵渎词缀 <= 1）。",
+      "source_path": "tools/video-tools/irongrasp-demo.mjs",
+      "html_template_path": "tools/video-tools/templates/irongrasp.html",
+      "preview_path": "templates/card/desecrated-video-preview/sekhema-sandals-desecration.mp4",
+      "entrypoint": "node ./tools/video-tools/irongrasp-demo.mjs '<输出目录>' --item '<item.json>' [--variant <name>] [--cue-plan '<cue.json>'] [--preview]",
+      "default_for_category": true
+    },
+    {
+      "id": "card/skill-large",
+      "name": "静态技能大图卡（card-renderer skill-large）",
+      "en_name": "Static Skill Card Large",
+      "aliases": [
+        "skill-large",
+        "技能大图卡",
+        "单技能详情卡",
+        "技能详情卡"
+      ],
+      "category": "card-skill-large",
+      "parent_category": "card-skill",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-07",
+      "purpose": "单颗主动/精魂技能完整属性详情卡（属性配色主题、图标、标签、数值与效果说明）。",
+      "scope": "攻略与视频单技能机制讲解配图。",
+      "source_path": "tools/card-renderer/templates/index.mjs",
+      "preview_path": "templates/card/card-renderer-previews/skill-large.png",
+      "entrypoint": "tools/card-renderer/render-card.cmd --template skill-large --data <input.json> --out <output.png>",
+      "default_for_category": true
+    },
+    {
+      "id": "card/skill-small",
+      "name": "静态技能省略图卡（card-renderer skill-small）",
+      "en_name": "Static Skill Card Small",
+      "aliases": [
+        "skill-small",
+        "技能小图卡",
+        "技能省略图",
+        "技能简卡"
+      ],
+      "category": "card-skill-small",
+      "parent_category": "card-skill",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-07",
+      "purpose": "单颗技能紧凑省略图卡（仅突出图标、名称与核心效果）。",
+      "scope": "攻略正文插图、精简提示卡。",
+      "source_path": "tools/card-renderer/templates/index.mjs",
+      "preview_path": "templates/card/card-renderer-previews/skill-small.png",
+      "entrypoint": "tools/card-renderer/render-card.cmd --template skill-small --data <input.json> --out <output.png>",
+      "default_for_category": true
+    },
+    {
+      "id": "card/skill-links",
+      "name": "静态技能连法卡（card-renderer skill-links）",
+      "en_name": "Static Skill Links Card",
+      "aliases": [
+        "skill-links",
+        "skill",
+        "技能连法卡",
+        "技能串连卡",
+        "技能连法",
+        "技能链接",
+        "技能連法",
+        "skill-links-v8",
+        "skill-links-double-v8",
+        "03_技能連法_單列_v8",
+        "04_技能連法_雙列_v8"
+      ],
+      "category": "card-skill-links",
+      "parent_category": "card-skill",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "v8",
+      "purpose": "主技能与辅助宝石串连配置卡（支持单列/双列、等级品质、武器套组与属性配色）。",
+      "scope": "构筑攻略技能串连总览图。",
+      "source_path": "tools/card-renderer/templates/index.mjs",
+      "preview_path": "templates/card/card-renderer-previews/skill-links-v8.png",
+      "entrypoint": "tools/card-renderer/render-card.cmd --template skill-links --data <input.json> --out <output.png>",
+      "default_for_category": true,
+      "preview_note": "2026-12-11 最后一轮 v8。单列和双列共用官方石纹、铁艺轨道及孔位，名称位于轨道下。样例文字及版本号仅供版式对照。",
+      "preview_label": "技能连法 v8",
+      "additional_previews": [
+        "templates/card/card-renderer-previews/skill-links-double-v8.png"
+      ]
+    },
+    {
+      "id": "card/summary",
+      "name": "要点总览卡（card-renderer summary）",
+      "en_name": "Static Summary Card",
+      "aliases": [
+        "summary",
+        "要点总览卡",
+        "速查卡",
+        "总览卡"
+      ],
+      "category": "card-summary",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-06",
+      "purpose": "升华顺序、成型门槛与阶段要点多栏速查卡。",
+      "scope": "攻略要点归纳、视频总结页静态图。",
+      "source_path": "tools/card-renderer/templates/index.mjs",
+      "preview_path": "templates/card/card-renderer-previews/summary.png",
+      "entrypoint": "tools/card-renderer/render-card.cmd --template summary --data <input.json> --out <output.png>",
+      "default_for_category": true,
+      "preview_note": "2026-12-06 渲染器验证样图 v1，未查到单独定稿记录。现行渲染器的外边距已有调整。",
+      "preview_label": "验证样图"
+    },
+    {
+      "id": "card/compare",
+      "name": "方案对比卡（card-renderer compare）",
+      "en_name": "Static Compare Card",
+      "aliases": [
+        "compare",
+        "方案对比卡",
+        "对比卡"
+      ],
+      "category": "card-compare",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-06",
+      "purpose": "多方案优缺点、造价与结论并列对比静态卡。",
+      "scope": "装备/升华/路线性价比对比配图。",
+      "source_path": "tools/card-renderer/templates/index.mjs",
+      "preview_path": "templates/card/card-renderer-previews/compare.png",
+      "entrypoint": "tools/card-renderer/render-card.cmd --template compare --data <input.json> --out <output.png>",
+      "default_for_category": true,
+      "preview_note": "2026-12-06 渲染器验证样图 v1，未查到单独定稿记录。现行渲染器的外边距已有调整。",
+      "preview_label": "验证样图"
+    },
+    {
+      "id": "video/subtitle-style",
+      "name": "双语口播字幕样式单源模板",
+      "en_name": "Bilingual Subtitle Style Template",
+      "aliases": [
+        "subtitle-style",
+        "subtitle-style.json",
+        "字幕样式",
+        "双语字幕模板",
+        "Narration"
+      ],
+      "category": "video-subtitle",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "v1",
+      "purpose": "1080p 口播双语字幕唯一样式真源（ASS 42/22 <-> CSS 31.5/16.5，暖金 #F2C24C 中文 + 白色英文，MarginV=104）。",
+      "scope": "remap-captions.py 导出 ASS 与 review.py/review.html 审片台渲染共用。",
+      "source_path": "tools/video-tools/subtitle-style.json",
+      "preview_path": "tools/video-tools/review.html",
+      "entrypoint": "./tools/poe-kit/servers/Scripts/python.exe -X utf8 ./tools/video-tools/remap-captions.py --require-bilingual ...",
+      "default_for_category": true
+    },
+    {
+      "id": "video/review-page",
+      "name": "视频交互审片台模板",
+      "en_name": "Interactive Video Review Page Template",
+      "aliases": [
+        "review.html",
+        "审片模板",
+        "审片页模板",
+        "交互审片台"
+      ],
+      "category": "video-review",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-16",
+      "purpose": "新版暗金全屏锁定交互审片台母版（100vh 布局、80条分页零卡顿、双语字幕行内直批、防抖存储、暂停零轮询，兼容 review.py prepare/collect）。",
+      "scope": "粗剪与外挂预览审批阶段。",
+      "source_path": "tools/video-tools/review.html",
+      "preview_path": "tools/video-tools/review.html",
+      "entrypoint": "./tools/poe-kit/servers/Scripts/python.exe -X utf8 ./tools/video-tools/review.py prepare ...",
+      "default_for_category": true
+    },
+    {
+      "id": "video/overlay-review-page",
+      "name": "阶段5外挂动效预览与审批台模板",
+      "en_name": "Stage 5 Overlay & Motion Review Workbench Template",
+      "aliases": [
+        "overlay-review.html",
+        "外挂审片页",
+        "外挂审批台",
+        "动效审片页"
+      ],
+      "category": "video-review",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-16",
+      "purpose": "阶段 5 零烧录外挂预览与审批公共母版：播放期 60fps requestAnimationFrame 平滑自适应挡板、透明 VP9+Alpha 动效同步、静态图外挂、逐行双语字幕批注、时点/区间批注、定位当前字幕与统一导出 JSON。",
+      "scope": "阶段 5 外挂、挡板、动效与 BGM 联合审片审批。",
+      "source_path": "tools/video-tools/overlay-review.html",
+      "preview_path": "tools/video-tools/overlay-review.html",
+      "entrypoint": "./tools/poe-kit/servers/Scripts/python.exe -X utf8 ./tools/video-tools/overlay-review.py --manifest ... --captions ... --plate ... --bgm ... --out ...",
+      "default_for_category": false
+    },
+    {
+      "id": "video/bumper-standard",
+      "name": "新版片头片尾模板（standard-bumper）",
+      "en_name": "Standard Intro & Outro Bumper",
+      "aliases": [
+        "standard-bumper",
+        "新版片头片尾",
+        "默认片头片尾",
+        "片头片尾"
+      ],
+      "category": "video-bumper",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-04",
+      "purpose": "使用接收方提供的片头和片尾，支持单独拼接正片。",
+      "scope": "assemble-cuts.ps1 非 -BodyOnly 模式默认调用。",
+      "source_path": "templates/video/standard-bumper/intro.mp4",
+      "outro_path": "templates/video/standard-bumper/outro.mp4",
+      "preview_path": "templates/video/standard-bumper/intro-preview.png",
+      "entrypoint": "./tools/video-tools/assemble-cuts.ps1（默认 -BumperDir 指向 templates/video/standard-bumper）",
+      "default_for_category": true,
+      "additional_previews": [
+        "templates/video/standard-bumper/outro-preview.png"
+      ]
+    },
+    {
+      "id": "video/bumper-personal-legacy",
+      "name": "旧版个人片头片尾模板（personal-bumper）",
+      "en_name": "Personal Legacy Bumper",
+      "aliases": [
+        "personal-bumper",
+        "旧版片头片尾"
+      ],
+      "category": "video-bumper",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "legacy",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-03",
+      "purpose": "已退居备用的旧版片头片尾模板与渲染/拼接脚本（需显式指定 -BumperDir 时才使用）。",
+      "scope": "仅在明确要求沿用旧版片头片尾时调用。",
+      "source_path": "templates/video/personal-bumper/assemble.ps1",
+      "preview_path": "templates/video/personal-bumper/title-card.png",
+      "entrypoint": "./templates/video/personal-bumper/assemble.ps1 或 assemble-cuts.ps1 -BumperDir templates/video/personal-bumper",
+      "default_for_category": false,
+      "required_assets": [
+        "templates/video/personal-bumper/intro.mp4",
+        "templates/video/personal-bumper/outro.mp4"
+      ]
+    },
+    {
+      "id": "doc/style-tokens",
+      "name": "定稿配色与布局样式模板（style-templates）",
+      "en_name": "Finalized Style Tokens & Layouts",
+      "aliases": [
+        "style-templates",
+        "style-tokens",
+        "style-tokens.json",
+        "定稿配色",
+        "四套配色",
+        "黑曜古铜",
+        "暖砂羊皮",
+        "黑白墨水",
+        "瓦尔红黑"
+      ],
+      "category": "doc-style",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-04",
+      "purpose": "4 套克制配色（01 黑曜古铜 / 11 瓦尔红黑 / 06 暖砂羊皮 / 09 黑白墨水）× 2 套布局（圣坛工作台 / 典籍双页）机器可读色板真源。",
+      "scope": "离线网页攻略、工艺文档、文档示意图及配套桌面程序 UI 配色真源。",
+      "source_path": "templates/doc/style-templates/style-tokens.json",
+      "preview_path": "templates/doc/style-templates/01-配色与样式-黑曜古铜圣坛.png",
+      "entrypoint": "读取 templates/doc/style-templates/style-tokens.json 与 README.md",
+      "default_for_category": true,
+      "additional_previews": [
+        "templates/doc/style-templates/06-配色-暖砂羊皮深褐.png",
+        "templates/doc/style-templates/09-配色与样式-古典版画典籍黑白.png",
+        "templates/doc/style-templates/11-配色-奇塔弗瓦尔红黑.png"
+      ]
+    },
+    {
+      "id": "doc/crafting-html-v4",
+      "name": "工艺文档离线 HTML 模板（单挑法杖 v4）",
+      "en_name": "Crafting Document HTML Template v4",
+      "aliases": [
+        "crafting-sample",
+        "工艺样板-v4",
+        "工艺文档模板",
+        "单挑法杖-工艺样板-v4"
+      ],
+      "category": "doc-crafting",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "active",
+      "game": [
+        "poe2"
+      ],
+      "version": "v4",
+      "purpose": "现行工艺文档离线 HTML 结构样板（intro 同源暗金配色、左侧导航、KPI 决策卡、纵向步骤卡、MDP 状态卡与规范页脚）。",
+      "scope": "PoE2 装备工艺离线 HTML 文档结构复用。",
+      "source_path": "templates/doc/crafting-v4/crafting-sample.html",
+      "preview_path": "templates/doc/crafting-v4/crafting-sample.html",
+      "entrypoint": "复制结构并替换数据另存至 Project output/doc/YYYY-MM-DD_<名称>/，禁止直接覆写 templates/ 源文件",
+      "default_for_category": true
+    },
+    {
+      "id": "doc/guide-html-standby",
+      "name": "攻略排版 HTML 样板（待命）",
+      "en_name": "Guide HTML Sample (Standby)",
+      "aliases": [
+        "guide-sample",
+        "guide-sample",
+        "攻略排版样板"
+      ],
+      "category": "doc-guide",
+      "asset_role": "reusable_template",
+      "reusable": true,
+      "status": "standby",
+      "game": [
+        "poe2",
+        "poe1"
+      ],
+      "version": "2026-12-03",
+      "purpose": "预留用于攻略离线排版/文档测试的参考 HTML 样板（当前处于 standby 状态）。",
+      "scope": "仅在明确测试或指定该样板时选用。",
+      "source_path": "templates/doc/guide-sample/guide-sample.html",
+      "preview_path": "templates/doc/guide-sample/guide-preview.png",
+      "entrypoint": "复制结构另存至 Project output/doc/YYYY-MM-DD_<名称>/",
+      "default_for_category": false
+    }
+  ],
+  "reference_samples": [
+    {
+      "id": "archive/card-skill-links-v4",
+      "name": "技能连法卡 v4（旧版染色预览）",
+      "aliases": [
+        "skill-links-v4",
+        "03_技能連法_單列_v4",
+        "技能连法卡 v4"
+      ],
+      "category": "card-skill-links",
+      "parent_category": "card-skill",
+      "asset_role": "reference_sample",
+      "reusable": false,
+      "status": "archived",
+      "default_for_category": false,
+      "version": "v4",
+      "source_path": "templates/archive/card/skill-links/skill-links.png",
+      "preview_path": "templates/archive/card/skill-links/skill-links.png",
+      "note": "迁移时误选的 v4 单列样图。仅供历史对照，现行模板为 card/skill-links v8。"
+    },
+    {
+      "id": "archive/card-shield-wall-v3",
+      "name": "盾牆-技能卡-v3（已归档旧手写HTML）",
+      "aliases": [
+        "盾牆-技能卡-v3",
+        "2026-12-04_盾牆-技能卡-v3",
+        "盾牆-技能卡-v2"
+      ],
+      "category": "card-skill",
+      "asset_role": "reference_sample",
+      "reusable": false,
+      "source_path": "templates/archive/card/2026-12-04_盾牆-技能卡-v3/盾牆-技能卡-v3.html",
+      "preview_path": "templates/archive/card/2026-12-04_盾牆-技能卡-v3/盾牆-技能卡-v3.png",
+      "note": "已归档的早期手写单页 HTML，日常生成技能卡请使用 card/skill-large 或 card/skill-small。"
+    },
+    {
+      "id": "archive/card-ornate-plate-v5",
+      "name": "華麗鎧甲-稀有底材卡-v5（已归档旧手写HTML）",
+      "aliases": [
+        "華麗鎧甲-稀有底材卡-v5",
+        "2026-12-04_華麗鎧甲-稀有底材卡-v5"
+      ],
+      "category": "card-gear",
+      "asset_role": "reference_sample",
+      "reusable": false,
+      "source_path": "templates/archive/card/2026-12-04_華麗鎧甲-稀有底材卡-v5/華麗鎧甲-稀有底材卡-v5.html",
+      "preview_path": "templates/archive/card/2026-12-04_華麗鎧甲-稀有底材卡-v5/華麗鎧甲-稀有底材卡-v5.png",
+      "note": "已归档的早期手写单页 HTML，日常生成装备卡请使用 card/gear-large 或 card/gear-small。"
+    },
+    {
+      "id": "archive/doc-crafting-style-compare",
+      "name": "工艺文档四套配色对比预览（已归档）",
+      "aliases": [
+        "工艺文档风格对比",
+        "2026-12-04_工艺文档风格对比"
+      ],
+      "category": "doc-style",
+      "asset_role": "reference_sample",
+      "reusable": false,
+      "source_path": "templates/archive/doc/2026-12-04_工艺文档风格对比/00-四风格总览对比.png",
+      "preview_path": "templates/archive/doc/2026-12-04_工艺文档风格对比/00-四风格总览对比.png",
+      "note": "已归档的配色对比图，不可作为模板改写。"
+    }
+  ],
+  "pending_confirmation": []
+}

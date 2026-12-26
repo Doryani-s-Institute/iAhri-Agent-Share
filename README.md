@@ -1,0 +1,35 @@
+# iAhri-Agent-Share
+
+给本地 Agent 的 PoE 资料、构筑、工艺、文档和视频工作区。适用于 Windows x64，建议使用短路径，安装于普通用户可写的固定目录。需要 PowerShell、系统 curl 和 tar。浏览器出图需要本机 Chrome 或 Edge，动态卡默认 Chrome。下载及展开两个构筑引擎和开发工具需要数 GB 空间，视频环境另需大容量磁盘。请先核对上游许可及本机策略。
+
+## 让 Agent 部署
+
+> 阅读 AGENTS.md 和 README.md，在当前目录执行默认部署。使用公开 Agent，无需装备桌面版。核验两代 PoB 和天赋出图。给出 MCP 合并片段的位置，按我使用的客户端和授权处理。按需获取资料和媒体，运行全局自检并单独列出待补的资产。
+
+```powershell
+./install.ps1
+./workflows/self-check.ps1 -Scope All -ReportPath ./.local/check-01.json
+```
+
+安装器按 [下载锁](deploy/pins.json) 校验、提取独立 Python 3.12、Node、Go、FFmpeg，建立 Python 环境，按 npm 锁安装渲染依赖。下载 PoB1、PoB2，初始化三语库与本机门户。默认安装 [装备 Agent v0.60.0](https://github.com/iahriZ/craft-planner/releases/tag/v0.60.0) 的程序和配套 Skill，使用标准输入输出，关闭后台更新和网页状态舱。桌面版只通过 -EquipmentDesktop 下载，存入 .local/desktop，不自动打开。天赋规划器从 [完整公开源码](https://github.com/Doryani-s-Institute/poe2-skilltree-solver/tree/v23.0.0) 展开到 .local/passive-source，构建 CLI，安装离线 HTML 和树数据，提供浏览器渲染、[在线网页版](https://doryani-s-institute.github.io/poe2-skilltree-solver/) 及 -PassiveDesktop 桌面下载。
+
+只把 .local/mcp.json 中两项配置合并到用户选择的客户端。不得覆盖其余服务。重启后检查工具发现，客户端未重载前可直接走 CLI。项目的六个 Skill 在 .agents/skills，安装后由发行包补齐第七个。检查用户目录有无同名注册。个人偏好类技能按需使用可信上游单独获取。
+
+| 可选参数 | 行为 |
+|---|---|
+| -Knowledge、-Icons、-Foundry 路径 | 分别同步三语底座、图片、用户提供的扩展数据。大批量联网前核对版本和访问条款 |
+| -Video | 安装独立转写环境与锁定的 PyTorch。首次调用 tools/video-tools/whisper.ps1 时才取模型 |
+| -GitHubCLI、-MyGo | 安装本地 gh 或 MyGo，不登录、不修改全局 PATH |
+| -PassiveOnly | 仅准备天赋所需运行环境、完整源码、CLI、网页与树，支持同时指定 -PassiveDesktop |
+| -Cache 路径、-Offline | 复用已校验下载与 npm 缓存。离线新建环境还需 -Wheelhouse，启用视频时另传 -VideoWheelhouse，目录需含对应锁的完整 wheel |
+| -PrepareOnly | 只准备 Python。无系统 Python 也可以部署 |
+
+重复执行会验证现有环境。若解压或依赖安装中断，保留日志，核对损坏组件和路径，备份后移走该组件再重试。版本升级请另建干净目录，逐项复核下载锁、Skill、数据与接口后再切换。不要移动建好的虚拟环境。
+
+## 数据和素材
+
+见 [恢复资料](poe-knowledge/RESTORE.md)、[仓库搜索与批量压缩](tools/STASH.md)、[资料库](poe-knowledge/README.md)、[工具](tools/README.md) 与 [工作流](workflows/README.md)。项目只含源码、配置、样式、同步主题和回归夹具。空库会提示 NEEDS_SYNC。数据健康检查与真实素材验收需在下载后进行。本机来源、图片、模型、音乐、账号、成品均不进 Git。项目自检核对程序和空库结构，不能代替全量数据校验。
+
+用项目 Python 运行 deploy/art.py 按需下载示例图。上游不允许访问时，传入本机可用图片路径导入，不要绕过限制。按[素材准备说明](deploy/ASSETS.md)查看缺少的路径、导入授权文件和验证模板。47 个路径包括 12 个现行源文件、27 个预览、2 个备用片头尾和 6 份历史参考。另列出 12 张纹理。所有图片和视频均由接收方自行准备。
+
+源文件采取逐路径允许清单。维护者改动后先审阅路径、内容与暂存差异，再更新 .gitignore，执行项目 Python -I -B workflows/check.py。禁止强行添加下载目录、密钥、个人资料、聊天记录、本地环境或整份工作区历史。

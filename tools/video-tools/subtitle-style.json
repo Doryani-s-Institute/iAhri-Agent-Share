@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "reference_resolution": { "width": 1920, "height": 1080 },
+  "style_name": "Narration",
+  "font_family": "Microsoft YaHei",
+  "font_fallbacks": ["Microsoft YaHei UI", "sans-serif"],
+  "margin_l": 100,
+  "margin_r": 100,
+  "margin_v": 104,
+  "alignment": 2,
+  "outline_color_hex": "#101314",
+  "outline_color_ass": "&H00141310",
+  "back_color_ass": "&H80141310",
+  "libass_to_css_ratio": 0.75,
+  "zh": {
+    "font_size": 42,
+    "css_font_size": 31.5,
+    "color_hex": "#F2C24C",
+    "color_ass": "&H004CC2F2",
+    "bold": true,
+    "outline": 2.5,
+    "shadow": 2,
+    "max_chars": 18
+  },
+  "en": {
+    "font_size": 22,
+    "css_font_size": 16.5,
+    "color_hex": "#FFFFFF",
+    "color_ass": "&H00FFFFFF",
+    "bold": false,
+    "outline": 1.8,
+    "shadow": 1,
+    "max_chars": 60
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "poe1": {
+    "version": "3.30",
+    "league": "Covens of Umbra",
+    "updated": "2026-12-25"
+  },
+  "poe2": {
+    "version": "1.0.1",
+    "patch_dir": "1.0.1",
+    "league": "Conquerors of Wraeclast (瓦爾克拉斯征服者)",
+    "updated": "2026-12-25"
+  }
+}

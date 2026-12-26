@@ -1,0 +1,20 @@
+{
+  "rarity": "稀有 · 示例",
+  "name": "示例装备",
+  "base": "示例底材",
+  "meta": [
+    {
+      "label": "类型",
+      "value": "示例"
+    }
+  ],
+  "mods": [
+    "说明一",
+    "说明二"
+  ],
+  "highlightIndex": 0,
+  "highlightAt": 4.9,
+  "caption": "展示词缀",
+  "flavour": "",
+  "icon": ""
+}

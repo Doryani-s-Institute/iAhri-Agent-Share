@@ -1,0 +1,13 @@
+{
+  "name": "poe-card-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "HTML/CSS 模板 + Playwright 无头截图的本地 PoE 静态攻略卡片渲染工具（仅传文字 JSON 即可出图）",
+  "scripts": {
+    "render": "node render-card.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.52.0"
+  }
+}

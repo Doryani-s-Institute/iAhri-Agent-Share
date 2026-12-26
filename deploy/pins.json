@@ -1,0 +1,50 @@
+{
+  "agent": [
+    "https://github.com/iahriZ/craft-planner/releases/download/v0.60.0/craft-planner-agent-0.60.0-windows-amd64.zip",
+    "7739b3dac0864dc8f81abd42de744495852e8e0a1f3e48dcc7c12b29aad32f87"
+  ],
+  "agent-desktop": [
+    "https://github.com/iahriZ/craft-planner/releases/download/v0.60.0/poe2-craft-planner-0.60.0-windows-amd64.exe",
+    "023dca0ab758a02f77e28b20d2c1884facda2b673a0b2b6864df4548485b6bf6"
+  ],
+  "passive": [
+    "https://github.com/Doryani-s-Institute/poe2-skilltree-solver/releases/download/v23.0.0/poe2-passive-solver_v23.html",
+    "c506d68460578c3fc25e631fe8fec65e73ae7e2716c837601951ed411fa658cd"
+  ],
+  "passive-desktop": [
+    "https://github.com/Doryani-s-Institute/poe2-skilltree-solver/releases/download/v23.0.0/poe2-passive-solver_v23.exe",
+    "b377e8e87dcbc00c61bcb5e6cd33e92514a328c6d9e68246cde5cbe19711b362"
+  ],
+  "poe1": [
+    "https://github.com/PathOfBuildingCommunity/PathOfBuilding/releases/download/v2.69.1/PathOfBuildingCommunity-Portable.zip",
+    "01dfefbe6d37f5ce397665a0c40f0086b7b4b6306b3ac9a6be11c1b670492dff"
+  ],
+  "poe2": [
+    "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/releases/download/v0.28.0/PathOfBuildingCommunity-PoE2-Portable.zip",
+    "c16c5187a75c4ebab14875ec69bd3e67941423b14cc9077f838d424d90a71d60"
+  ],
+  "python": [
+    "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+    "51ce1061f62891598a63d3adefd55d4e6381ac82f2d2dbc7fe352511789831da"
+  ],
+  "go": [
+    "https://dl.google.com/go/go1.27.5.windows-amd64.zip",
+    "d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847"
+  ],
+  "node": [
+    "https://nodejs.org/dist/v26.13.1/node-v26.13.1-win-x64.zip",
+    "e2edda75bfb089654705cf65a13b58933bfd5f57148e8ebda916f58a2474f1f7"
+  ],
+  "ffmpeg": [
+    "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+    "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
+  ],
+  "gh": [
+    "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.zip",
+    "fbf16c540c4c167fd0b55da15e52cd62ee47a36bdb54e3092583699eff301ef7"
+  ],
+  "source": [
+    "https://codeload.github.com/Doryani-s-Institute/poe2-skilltree-solver/zip/79bcb6981c8702a9b195ddd5ca509335fa1b0faa",
+    "48ab72d501806446d1af0a5e7b0f63dab57e3eddbf8d3d12f7b139cd031c539c"
+  ]
+}

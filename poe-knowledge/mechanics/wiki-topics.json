@@ -1,0 +1,16 @@
+{
+  "poe1": {
+    "damage": ["Damage", "Hit", "Damage over time", "Damage conversion", "Damage penetration", "Resistance", "Exposure", "Critical strike", "Accuracy", "Attack", "Spell", "Projectile", "Area of effect", "Impale", "Withered"],
+    "defence": ["Armour", "Evasion", "Energy shield", "Block", "Spell suppression", "Ward", "Life", "Leech", "Recoup", "Stun", "Recovery", "Mana", "Reservation", "Damage taken as", "Regeneration", "Mind Over Matter", "Eldritch Battery", "Chaos Inoculation", "Low life"],
+    "conditions": ["Ailment", "Ignite", "Poison", "Bleeding", "Chill", "Freeze", "Shock", "Scorch", "Brittle", "Sap", "Curse", "Mark", "Charge", "Flask", "Fortification"],
+    "skills": ["Skill gem", "Support gem", "Trigger", "Cooldown", "Totem", "Minion", "Trap", "Mine", "Passive skill", "Ascendancy class"],
+    "items-and-endgame": ["Modifier", "Item level", "Crafting", "Crafting Bench", "Map", "Atlas of Worlds", "Atlas passive skill", "Breach"]
+  },
+  "poe2": {
+    "damage": ["Damage", "Hit", "Damage over time", "Damage conversion", "Resistance penetration", "Resistance", "Exposure", "Critical hit", "Accuracy", "Attack", "Spell", "Projectile", "Area of effect", "Receiving damage"],
+    "defence": ["Armour", "Evasion", "Energy shield", "Block", "Deflection", "Life", "Leech", "Recoup", "Stun", "Dodge roll", "Mana", "Spirit", "Recovery", "Reservation", "Runic Ward"],
+    "conditions": ["Ailment", "Ignite", "Poison", "Bleeding", "Chill", "Freeze", "Shock", "Electrocute", "Armour break", "Curse", "Mark", "Charge", "Flask", "Charm", "Flammability", "Pin"],
+    "skills": ["Skill gem", "Support gem", "Trigger", "Cooldown", "Totem", "Minion", "Meta gem", "Passive skill", "Ascendancy class", "Weapon set"],
+    "items-and-endgame": ["Modifier", "Item level", "Crafting", "Waystone", "Atlas", "Atlas passive skill", "Breach"]
+  }
+}

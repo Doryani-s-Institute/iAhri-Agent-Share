@@ -1,0 +1,31 @@
+{
+  "game": "poe2",
+  "patch": "demo",
+  "variant": "ordinary",
+  "name": "示例装备",
+  "englishName": "Example",
+  "base": "示例底材",
+  "meta": [
+    {
+      "label": "示例",
+      "value": "1–2"
+    }
+  ],
+  "requirement": "仅供验证布局",
+  "icon": "../../../poe-knowledge/icons/poe2/unique/irongrasp.webp",
+  "rarity": "rare",
+  "affixes": {
+    "prefixes": [
+      {
+        "state": "mod",
+        "tier": "T1",
+        "text": "+(10–20) 示例數值"
+      }
+    ],
+    "suffixes": [
+      {
+        "state": "any"
+      }
+    ]
+  }
+}

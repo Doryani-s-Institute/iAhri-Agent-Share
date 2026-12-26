@@ -1,0 +1,447 @@
+"""HTTPS download, SHA-256 content-addressed caching, and safe Windows ZIP extraction.
+
+Uses only the Python 3.12 standard library. Designed for a public Windows local
+Agent project with strict host allowlisting, redirect verification, streaming
+transfers (>1 GiB), atomic cache writes, and defensive archive validation.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+import ssl
+import stat
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path, PureWindowsPath
+from typing import Any, BinaryIO
+
+ALLOWED_HOSTS: frozenset[str] = frozenset(
+    {
+        "github.com",
+        "codeload.github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "raw.githubusercontent.com",
+        "nodejs.org",
+        "www.python.org",
+        "python.org",
+        "go.dev",
+        "dl.google.com",
+        "www.gyan.dev",
+        "gyan.dev",
+    }
+)
+
+CHUNK_SIZE: int = 1024 * 1024  # 1 MiB streaming buffer for >1 GiB files
+DEFAULT_TIMEOUT: float = 360.0
+MAX_REDIRECTS: int = 10
+REDIRECT_STATUSES: frozenset[int] = frozenset({301, 302, 303, 307, 308})
+USER_AGENT: str = "local-agent-deploy-fetch/1.0"
+
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_PATH_SPLIT_RE = re.compile(r"[/\\]")
+_WIN_FORBIDDEN_CHARS: frozenset[str] = frozenset('<>:"|?*')
+_WIN_FILE_ATTRIBUTE_REPARSE_POINT: int = 0x0400
+_WIN_RESERVED_NAMES: frozenset[str] = frozenset(
+    {
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        *(f"COM{i}" for i in range(10)),
+        *(f"LPT{i}" for i in range(10)),
+        "COM鹿",
+        "COM虏",
+        "COM鲁",
+        "LPT鹿",
+        "LPT虏",
+        "LPT鲁",
+    }
+)
+
+
+class FetchError(Exception):
+    """Base error for download, cache verification, and extraction failures."""
+
+
+class UntrustedURLError(FetchError):
+    """Raised when a URL or redirect target violates HTTPS or host policy."""
+
+
+class ChecksumMismatchError(FetchError):
+    """Raised when a cached or downloaded file does not match its SHA-256."""
+
+
+class OfflineCacheMissError(FetchError):
+    """Raised in offline mode when no matching cached file is available."""
+
+
+class UnsafeArchiveError(FetchError):
+    """Raised when a ZIP archive violates Windows path or entry safety rules."""
+
+
+class DestinationExistsError(FetchError, FileExistsError):
+    """Raised when the extraction destination already exists."""
+
+
+def normalize_sha256(sha256: str) -> str:
+    """Validate and normalize a 64-character lowercase hex SHA-256 digest."""
+    if not isinstance(sha256, str):
+        raise ValueError("SHA-256 digest must be a string")
+    digest = sha256.strip().lower()
+    if not _SHA256_RE.fullmatch(digest):
+        raise ValueError(f"Invalid SHA-256 digest: {sha256!r}")
+    return digest
+
+
+def validate_url(url: str) -> str:
+    """Ensure a URL uses HTTPS, has no credentials or bad port, and targets an allowed host."""
+    if not isinstance(url, str) or not url:
+        raise UntrustedURLError("URL must be a non-empty string")
+    if url != url.strip() or any(ord(ch) <= 0x1F or ord(ch) == 0x7F for ch in url):
+        raise UntrustedURLError(f"URL contains disallowed whitespace or control characters: {url!r}")
+
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme.lower() != "https":
+        raise UntrustedURLError(f"Only HTTPS URLs are allowed: {url!r}")
+    if "\\" in parsed.netloc:
+        raise UntrustedURLError(f"Backslash is not allowed in URL authority: {url!r}")
+    if parsed.username is not None or parsed.password is not None:
+        raise UntrustedURLError(f"Credentials are not allowed in URL: {url!r}")
+
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise UntrustedURLError(f"Invalid port in URL: {url!r}") from exc
+    if port is not None and port != 443:
+        raise UntrustedURLError(f"Only default HTTPS port 443 is allowed: {url!r}")
+
+    host = parsed.hostname
+    if not host or host not in ALLOWED_HOSTS:
+        raise UntrustedURLError(f"Untrusted URL host: {host!r}")
+
+    return url
+
+
+def cache_path_for(cache: Path, sha256: str) -> Path:
+    """Return the content-addressed cache path for a validated SHA-256 digest."""
+    digest = normalize_sha256(sha256)
+    return Path(cache) / digest
+
+
+def _hash_file(path: Path, chunk_size: int = CHUNK_SIZE) -> str:
+    hasher = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while True:
+            chunk = handle.read(chunk_size)
+            if not chunk:
+                break
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def _copy_stream(src: BinaryIO, dst: BinaryIO, chunk_size: int = CHUNK_SIZE) -> int:
+    total = 0
+    while True:
+        chunk = src.read(chunk_size)
+        if not chunk:
+            break
+        dst.write(chunk)
+        total += len(chunk)
+    return total
+
+
+def _build_https_opener() -> urllib.request.OpenerDirector:
+    """Create a minimal HTTPS-only opener without automatic redirect following."""
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    opener = urllib.request.OpenerDirector()
+    opener.add_handler(urllib.request.ProxyHandler())
+    opener.add_handler(urllib.request.HTTPSHandler(context=context))
+    opener.add_handler(urllib.request.UnknownHandler())
+    return opener
+
+
+def _open_no_redirect(req: urllib.request.Request, timeout: float = DEFAULT_TIMEOUT) -> Any:
+    opener = _build_https_opener()
+    return opener.open(req, timeout=timeout)
+
+
+def _stream_response_atomic(
+    response: Any,
+    expected_digest: str,
+    target_path: Path,
+    cache_dir: Path,
+) -> None:
+    """Stream an HTTP response to a temp file in cache_dir, verify SHA-256, and rename atomically."""
+    if not cache_dir.exists():
+        cache_dir.mkdir(parents=True, exist_ok=True)
+
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{expected_digest}.", suffix=".tmp", dir=cache_dir)
+    tmp_path = Path(tmp_name)
+    fd_owned = True
+    try:
+        hasher = hashlib.sha256()
+        with os.fdopen(fd, "wb") as handle:
+            fd_owned = False
+            while True:
+                chunk = response.read(CHUNK_SIZE)
+                if not chunk:
+                    break
+                handle.write(chunk)
+                hasher.update(chunk)
+            handle.flush()
+            os.fsync(handle.fileno())
+
+        actual_digest = hasher.hexdigest()
+        if actual_digest != expected_digest:
+            raise ChecksumMismatchError(
+                f"SHA-256 mismatch: expected {expected_digest}, got {actual_digest}"
+            )
+
+        os.replace(tmp_path, target_path)
+    except BaseException:
+        if fd_owned:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def fetch(url: str, sha256: str, cache: Path, offline: bool = False) -> Path:
+    """Fetch a file over HTTPS into a SHA-256 content-addressed cache and return its path.
+
+    - Enforces HTTPS and ALLOWED_HOSTS on both the initial URL and every redirect hop.
+    - Streams downloads in fixed-size chunks to support files larger than 1 GiB.
+    - Writes to a temporary file in the cache directory and atomically renames on match.
+    - When offline=True, never accesses the network and only returns a digest-verified cache hit.
+    """
+    current_url = validate_url(url)
+    digest = normalize_sha256(sha256)
+    cache_dir = Path(cache)
+    target_path = cache_dir / digest
+
+    if target_path.is_symlink():
+        raise FetchError(f"Cache target must not be a symbolic link: {target_path}")
+    if target_path.exists():
+        if not target_path.is_file():
+            raise FetchError(f"Cache target is not a regular file: {target_path}")
+        actual = _hash_file(target_path)
+        if actual == digest:
+            return target_path
+        if offline:
+            raise ChecksumMismatchError(
+                f"Cached file SHA-256 mismatch in offline mode: expected {digest}, got {actual}"
+            )
+    elif offline:
+        raise OfflineCacheMissError(f"Cache miss in offline mode for SHA-256 {digest}")
+
+    for _ in range(MAX_REDIRECTS + 1):
+        req = urllib.request.Request(
+            current_url,
+            headers={"User-Agent": USER_AGENT},
+            method="GET",
+        )
+        response = _open_no_redirect(req, timeout=DEFAULT_TIMEOUT)
+        with response:
+            status = response.status
+            if status in REDIRECT_STATUSES:
+                location = response.headers.get("Location")
+                if not location:
+                    raise FetchError(f"Redirect response ({status}) missing Location header")
+                next_url = urllib.parse.urljoin(current_url, location.strip(" \t"))
+                current_url = validate_url(next_url)
+                continue
+            if status != 200:
+                raise FetchError(f"Unexpected HTTP status {status} for {current_url}")
+            _stream_response_atomic(response, digest, target_path, cache_dir)
+            return target_path
+
+    raise FetchError(f"Too many redirects (>{MAX_REDIRECTS}) while fetching {url!r}")
+
+
+def _validate_zip_member(info: zipfile.ZipInfo) -> tuple[tuple[str, ...], bool]:
+    """Validate a single ZipInfo entry against Windows path and file-type hazards."""
+    raw = info.filename
+    if "\x00" in info.orig_filename or info.orig_filename.endswith("\\"):
+        raise UnsafeArchiveError("Invalid original ZIP name")
+    if "\x00" in raw or raw.endswith("\\"):
+        raise UnsafeArchiveError("Invalid ZIP path")
+    if not raw:
+        raise UnsafeArchiveError("Archive contains an entry with an empty filename")
+    if info.flag_bits & 0x1:
+        raise UnsafeArchiveError(f"Encrypted archive entry is not allowed: {raw!r}")
+
+    unix_mode = info.external_attr >> 16
+    file_type = stat.S_IFMT(unix_mode)
+    if file_type == stat.S_IFLNK:
+        raise UnsafeArchiveError(f"Symbolic link entry is not allowed: {raw!r}")
+    if file_type not in (0, stat.S_IFREG, stat.S_IFDIR):
+        raise UnsafeArchiveError(f"Special file entry is not allowed: {raw!r}")
+
+    dos_attr = info.external_attr & 0xFFFF
+    if dos_attr & _WIN_FILE_ATTRIBUTE_REPARSE_POINT:
+        raise UnsafeArchiveError(f"Windows reparse point entry is not allowed: {raw!r}")
+
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in raw):
+        raise UnsafeArchiveError(f"Control character not allowed in archive path: {raw!r}")
+    if raw[0] in ("/", "\\"):
+        raise UnsafeArchiveError(f"Absolute or UNC archive path is not allowed: {raw!r}")
+
+    win_path = PureWindowsPath(raw)
+    if win_path.drive or win_path.root or win_path.is_absolute():
+        raise UnsafeArchiveError(f"Drive-qualified, rooted, or UNC path is not allowed: {raw!r}")
+
+    is_dir = info.is_dir() or file_type == stat.S_IFDIR
+    if is_dir and file_type == stat.S_IFREG:
+        raise UnsafeArchiveError(f"Conflicting directory/file metadata for entry: {raw!r}")
+    if is_dir and info.file_size != 0:
+        raise UnsafeArchiveError(f"Directory entry must not contain data: {raw!r}")
+
+    trimmed = raw[:-1] if info.is_dir() else raw
+    if not trimmed:
+        raise UnsafeArchiveError(f"Invalid empty archive path: {raw!r}")
+
+    parts = tuple(_PATH_SPLIT_RE.split(trimmed))
+    for part in parts:
+        if part in ("", ".", ".."):
+            raise UnsafeArchiveError(f"Traversal or empty path component not allowed: {raw!r}")
+        if part.endswith(".") or part.endswith(" "):
+            raise UnsafeArchiveError(
+                f"Trailing dot or space is not allowed in Windows path component: {raw!r}"
+            )
+        if any(ch in _WIN_FORBIDDEN_CHARS for ch in part):
+            raise UnsafeArchiveError(
+                f"Forbidden Windows character or ADS marker in archive path: {raw!r}"
+            )
+        stem = part.split(".", 1)[0].rstrip(" ").upper()
+        if stem in _WIN_RESERVED_NAMES:
+            raise UnsafeArchiveError(
+                f"Windows reserved device name is not allowed in archive path: {raw!r}"
+            )
+
+    return parts, is_dir
+
+
+def _plan_zip_extraction(
+    zf: zipfile.ZipFile,
+) -> list[tuple[zipfile.ZipInfo, tuple[str, ...], bool]]:
+    """Validate all archive entries and detect case-insensitive and file/dir collisions."""
+    seen_dirs: dict[tuple[str, ...], tuple[str, ...]] = {}
+    seen_files: dict[tuple[str, ...], tuple[str, ...]] = {}
+    plan: list[tuple[zipfile.ZipInfo, tuple[str, ...], bool]] = []
+
+    for info in zf.infolist():
+        parts, is_dir = _validate_zip_member(info)
+
+        dir_prefixes = [parts[:i] for i in range(1, len(parts))]
+        if is_dir:
+            dir_prefixes.append(parts)
+
+        for prefix in dir_prefixes:
+            key = tuple(p.casefold() for p in prefix)
+            if key in seen_files:
+                raise UnsafeArchiveError(
+                    f"Directory path conflicts with file entry: {info.filename!r}"
+                )
+            existing = seen_dirs.get(key)
+            if existing is not None and existing != prefix:
+                raise UnsafeArchiveError(
+                    f"Case-insensitive directory path collision: {info.filename!r}"
+                )
+            seen_dirs[key] = prefix
+
+        if not is_dir:
+            key = tuple(p.casefold() for p in parts)
+            if key in seen_files:
+                raise UnsafeArchiveError(
+                    f"Duplicate or case-insensitive colliding file path: {info.filename!r}"
+                )
+            if key in seen_dirs:
+                raise UnsafeArchiveError(
+                    f"File path conflicts with directory entry: {info.filename!r}"
+                )
+            seen_files[key] = parts
+
+        plan.append((info, parts, is_dir))
+
+    return plan
+
+
+def publish_directory(staging: Path, dest: Path) -> None:
+    # Windows file scanning may briefly hold newly extracted trees open.
+    for delay in (0.1, 0.25, 0.5, 1, 2, 4, None):
+        if dest.exists() or dest.is_symlink():
+            raise DestinationExistsError(f"Destination already exists: {dest}")
+        try:
+            os.rename(staging, dest)
+            return
+        except PermissionError:
+            if delay is None:
+                raise
+            time.sleep(delay)
+
+
+def extract_zip(archive: Path, dest: Path) -> None:
+    """Safely extract a ZIP archive into a brand-new, non-existent directory.
+
+    - Fails if dest already exists (preserving existing files).
+    - Validates all entries upfront against Windows Zip Slip, UNC paths, ADS,
+      reserved device names, case-insensitive path collisions, and symlinks.
+    - Extracts into a temporary staging directory and renames to dest only on success.
+    - On failure, removes only the newly created staging directory without altering
+      parent permissions or existing files.
+    """
+    archive_path = Path(archive)
+    dest_path = Path(dest)
+
+    if not archive_path.is_file():
+        raise FileNotFoundError(f"Archive file not found: {archive_path}")
+    if dest_path.exists() or dest_path.is_symlink():
+        raise DestinationExistsError(f"Destination already exists: {dest_path}")
+
+    with zipfile.ZipFile(archive_path, "r") as zf:
+        plan = _plan_zip_extraction(zf)
+
+        parent = dest_path.parent
+        if not parent.exists():
+            parent.mkdir(parents=True, exist_ok=True)
+
+        staging = Path(tempfile.mkdtemp(prefix=".extract-", suffix=".tmp", dir=parent))
+        try:
+            staging_root = staging.resolve()
+            for info, parts, is_dir in plan:
+                target = staging.joinpath(*parts)
+                resolved = target.resolve()
+                if resolved == staging_root or not resolved.is_relative_to(staging_root):
+                    raise UnsafeArchiveError(
+                        f"Resolved extraction target escapes staging root: {info.filename!r}"
+                    )
+                if is_dir:
+                    target.mkdir(parents=True, exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(info, "r") as src, open(target, "wb") as dst:
+                        _copy_stream(src, dst)
+
+            if dest_path.exists() or dest_path.is_symlink():
+                raise DestinationExistsError(f"Destination already exists: {dest_path}")
+            publish_directory(staging, dest_path)
+        except BaseException:
+            try:
+                if staging.exists():
+                    shutil.rmtree(staging)
+            except OSError:
+                pass
+            raise

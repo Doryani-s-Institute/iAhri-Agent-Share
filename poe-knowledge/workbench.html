@@ -1,0 +1,2010 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PoE2 三語聯動構築工作台</title>
+<style>
+  :root {
+    --bg-canvas: #111214;
+    --bg-surface: #16181C;
+    --bg-elevated: #1D2026;
+    --bg-deep: #0D0E10;
+    --border: #272B33;
+    --border-soft: rgba(255, 255, 255, 0.06);
+    --text: #ECEEF2;
+    --text-muted: #9AA2B1;
+    --text-dim: #808898;
+    --bronze: #C29B61;
+    --bronze-soft: rgba(194, 155, 97, 0.14);
+    --bronze-border: rgba(194, 155, 97, 0.42);
+    --unique: #C97E46;
+    --unique-bg: rgba(201, 126, 70, 0.14);
+    --unique-border: rgba(201, 126, 70, 0.48);
+    --skill: #5AB3AC;
+    --skill-bg: rgba(90, 179, 172, 0.14);
+    --skill-border: rgba(90, 179, 172, 0.45);
+    --passive: #D4A96A;
+    --passive-bg: rgba(212, 169, 106, 0.14);
+    --passive-border: rgba(212, 169, 106, 0.45);
+    --support: #8EA2D8;
+    --support-bg: rgba(142, 162, 216, 0.14);
+    --support-border: rgba(142, 162, 216, 0.45);
+    --affix: #8EA2D8;
+    --danger: #C95D63;
+    --ok: #78B886;
+    --font-sans: "PingFang SC", "Microsoft YaHei", "Noto Sans TC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg-canvas); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 1.55; overflow: hidden; -webkit-text-size-adjust: 100%; }
+
+  button:focus-visible, a:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
+    outline: 2px solid var(--bronze);
+    outline-offset: 1px;
+  }
+
+  .app {
+    display: grid;
+    grid-template-columns: 236px minmax(0, 1fr) 45%;
+    height: 100vh;
+    height: 100dvh;
+    width: 100%;
+    position: relative;
+  }
+
+  /* Responsive Drawer & Mobile Switcher (hidden on desktop) */
+  .mobile-pane-bar {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .mobile-pane-seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    flex: 1;
+    min-width: 0;
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .mobile-pane-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 30px;
+    padding: 4px 8px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .mobile-pane-btn.active {
+    background: var(--bronze-soft);
+    color: var(--bronze);
+    font-weight: 600;
+  }
+  .pane-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 99px;
+    background: var(--skill);
+    display: none;
+    flex-shrink: 0;
+  }
+  .pane-dot.on { display: inline-block; }
+  .btn-drawer, .btn-drawer-close {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    min-height: 30px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .btn-drawer:hover, .btn-drawer-close:hover { border-color: var(--bronze-border); color: var(--bronze); }
+  .drawer-mask {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.58);
+    z-index: 85;
+  }
+
+  /* Left Sidebar */
+  .sidebar {
+    background: var(--bg-surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+  }
+  .sidebar-head {
+    padding: 14px 12px 10px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .brand-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .brand-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--bronze);
+    letter-spacing: 0.02em;
+  }
+  .ver-pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--bronze-soft);
+    border: 1px solid var(--bronze-border);
+    color: var(--bronze);
+  }
+  .btn-new {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: border-color .15s, background .15s;
+  }
+  .btn-new:hover { border-color: var(--bronze-border); background: #232730; }
+
+  .sidebar-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 10px 12px;
+  }
+  .side-label {
+    font-size: 11px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 8px 4px 6px;
+  }
+  .hist-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    margin-bottom: 4px;
+    transition: background .12s, border-color .12s, color .12s;
+  }
+  .hist-item:hover { background: var(--bg-elevated); color: var(--text); }
+  .hist-item.active {
+    background: var(--bronze-soft);
+    border-color: var(--bronze-border);
+    color: var(--text);
+  }
+  .hist-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .hist-del {
+    opacity: 0;
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 14px;
+    padding: 2px 5px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .hist-item:hover .hist-del,
+  .hist-item:focus-within .hist-del,
+  .hist-del:focus-visible { opacity: 1; }
+  .hist-del:hover { color: var(--danger); }
+
+  .preset-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 2px 2px 8px;
+  }
+  .preset-btn {
+    padding: 3px 8px;
+    border-radius: 99px;
+    border: 1px solid var(--border);
+    background: var(--bg-deep);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: all .12s;
+  }
+  .preset-btn:hover { border-color: var(--bronze-border); color: var(--bronze); }
+
+  .sidebar-foot {
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    background: #131519;
+  }
+  .db-stats {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+    line-height: 1.5;
+  }
+  .foot-links {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+  .portal-link {
+    color: var(--bronze);
+    text-decoration: none;
+    font-size: 12px;
+  }
+  .portal-link:hover { text-decoration: underline; }
+  .sig {
+    font-size: 10.5px;
+    color: var(--text-dim);
+    text-align: right;
+  }
+
+  /* Center Pane */
+  .center {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    border-right: 1px solid var(--border);
+    background: var(--bg-canvas);
+  }
+  .center-top {
+    min-height: 48px;
+    padding: 6px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    flex-shrink: 0;
+  }
+  .center-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 130px;
+    min-width: 0;
+  }
+  .center-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .top-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    max-width: 100%;
+  }
+  .lang-seg {
+    display: inline-flex;
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .lang-btn {
+    padding: 4px 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all .12s;
+  }
+  .lang-btn.active {
+    background: var(--bronze-soft);
+    color: var(--bronze);
+    font-weight: 600;
+  }
+  .toggle-btn {
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .toggle-btn.active {
+    border-color: var(--bronze-border);
+    color: var(--bronze);
+    background: var(--bronze-soft);
+  }
+  .toggle-btn.active-sup {
+    border-color: var(--support-border);
+    color: var(--support);
+    background: var(--support-bg);
+  }
+  .toggle-btn:hover { color: var(--text); }
+
+  .toggle-btn.active-ai {
+    border-color: var(--skill);
+    color: var(--skill);
+    background: var(--skill-bg);
+    font-weight: 600;
+  }
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+  }
+  .modal-mask.open { display: flex; }
+  .modal-box {
+    width: 440px; max-width: 92vw; max-height: 90dvh; overflow-y: auto; background: var(--bg-surface);
+    border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px;
+  }
+  .modal-title { font-size: 15px; font-weight: 600; color: var(--bronze); margin-bottom: 12px; }
+  .field-row { margin-bottom: 10px; }
+  .field-label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+  .field-inp {
+    width: 100%; background: var(--bg-deep); border: 1px solid var(--border);
+    border-radius: 7px; padding: 7px 10px; color: var(--text); font-size: 13px; outline: none;
+  }
+  .field-inp:focus { border-color: var(--bronze); }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .ai-md { font-size: 13.5px; line-height: 1.7; color: #DCE0E8; }
+  .ai-md h3, .ai-md h4 { color: var(--text); margin: 10px 0 6px; font-size: 14px; }
+  .ai-md ul { padding-left: 18px; margin: 4px 0 10px; }
+  .ai-md li { margin-bottom: 4px; }
+  .ai-md strong { color: var(--text); }
+
+  .center-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 18px 22px;
+  }
+  .empty-hero {
+    max-width: 560px;
+    margin: 56px auto 0;
+    text-align: center;
+  }
+  .empty-hero h2 {
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+  .empty-hero p {
+    color: var(--text-muted);
+    font-size: 13px;
+    margin-bottom: 18px;
+  }
+
+  .user-bubble-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 12px;
+  }
+  .user-bubble {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 10px;
+    max-width: 85%;
+    font-size: 13.5px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .trace-box {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: var(--bronze);
+    cursor: pointer;
+  }
+  .trace-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
+  }
+  .trace-caret {
+    display: inline-block;
+    transition: transform .15s;
+    margin-right: 4px;
+  }
+  .trace-box.open .trace-caret { transform: rotate(90deg); }
+  .trace-detail {
+    display: none;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-soft);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .trace-box.open .trace-detail { display: block; }
+
+  /* Linked Chips Bars */
+  .linked-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 8px;
+  }
+  .linked-label {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-right: 2px;
+    flex-shrink: 0;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border-radius: 99px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    background: var(--bg-deep);
+    transition: all .12s;
+  }
+  .chip-unique { border: 1px solid var(--unique-border); color: var(--unique); }
+  .chip-unique:hover, .chip-unique.active { background: var(--unique); border-color: var(--unique); color: #111214; font-weight: 600; }
+
+  .chip-skill { border: 1px solid var(--skill-border); color: var(--skill); }
+  .chip-skill:hover, .chip-skill.active { background: var(--skill); border-color: var(--skill); color: #111214; font-weight: 600; }
+
+  .chip-passive { border: 1px solid var(--passive-border); color: var(--passive); }
+  .chip-passive:hover, .chip-passive.active { background: var(--passive); border-color: var(--passive); color: #111214; font-weight: 600; }
+
+  .chip-support { border: 1px solid var(--support-border); color: var(--support); }
+  .chip-support:hover, .chip-support.active { background: var(--support); border-color: var(--support); color: #111214; font-weight: 600; }
+
+  .chip-more {
+    border: 1px dashed var(--border);
+    color: var(--text-dim);
+    background: transparent;
+  }
+  .chip-more:hover { border-color: var(--bronze-border); color: var(--bronze); }
+
+  /* Structured Summary Card */
+  .summary-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-top: 10px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .sec-block { margin-bottom: 14px; }
+  .sec-block:last-child { margin-bottom: 0; }
+  .sec-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 6px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .sec-list { list-style: none; }
+  .sec-list li {
+    position: relative;
+    padding-left: 14px;
+    margin-bottom: 6px;
+    font-size: 13px;
+    color: #D2D6DF;
+    line-height: 1.6;
+  }
+  .sec-list li::before {
+    content: "•";
+    position: absolute;
+    left: 2px;
+    color: var(--text-dim);
+  }
+  .inline-ref {
+    cursor: pointer;
+    font-weight: 600;
+    text-decoration: none;
+    border-bottom: 1px dashed transparent;
+  }
+  .inline-ref:hover { border-bottom-color: currentColor; }
+  .ref-unique { color: var(--unique); }
+  .ref-skill { color: var(--skill); }
+  .ref-passive { color: var(--passive); }
+  .ref-support { color: var(--support); }
+  .badge-mini {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-left: 4px;
+  }
+
+  .center-input-bar {
+    padding: 10px 14px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-surface);
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .query-input {
+    flex: 1;
+    min-width: 0;
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 12px;
+    color: var(--text);
+    font-size: 13.5px;
+    outline: none;
+  }
+  .query-input:focus { border-color: var(--bronze); }
+  .btn-send {
+    padding: 0 18px;
+    border-radius: 8px;
+    border: none;
+    background: var(--bronze);
+    color: #111214;
+    font-weight: 600;
+    font-size: 13.5px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: filter .15s;
+  }
+  .btn-send:hover { filter: brightness(1.08); }
+
+  /* Right Atlas Pane */
+  .atlas {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    background: var(--bg-canvas);
+  }
+  .atlas-top {
+    min-height: 48px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .atlas-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    min-width: 0;
+    flex: 1;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  .atlas-tab {
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .atlas-tab:hover { color: var(--text); background: var(--bg-elevated); }
+  .atlas-tab.active {
+    background: var(--bg-elevated);
+    border-color: var(--bronze-border);
+    color: var(--bronze);
+    font-weight: 600;
+  }
+  .atlas-tag {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .atlas-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 16px 24px;
+  }
+
+  .atlas-subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    margin-bottom: 10px;
+  }
+  .btn-back {
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .btn-back:hover { color: var(--text); border-color: var(--bronze-border); }
+
+  .atlas-filter-input {
+    flex: 1 1 150px;
+    min-width: 0;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 10px;
+    color: var(--text);
+    font-size: 12.5px;
+    outline: none;
+  }
+  .atlas-filter-input:focus { border-color: var(--bronze); }
+
+  /* Tag Cloud Facets (from poe2-foundry 0.1.2) */
+  .facet-box {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .facet-tag {
+    padding: 2px 8px;
+    border-radius: 99px;
+    border: 1px solid var(--border);
+    background: var(--bg-deep);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: all .12s;
+  }
+  .facet-tag:hover { border-color: var(--skill-border); color: var(--text); }
+  .facet-tag.active {
+    background: var(--skill-bg);
+    border-color: var(--skill);
+    color: var(--skill);
+    font-weight: 600;
+  }
+  .facet-cnt { opacity: 0.65; font-family: var(--font-mono); font-size: 10.5px; margin-left: 3px; }
+
+  /* Detail Card */
+  .detail-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .detail-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-soft);
+    margin-bottom: 12px;
+  }
+  .detail-icon {
+    width: 54px;
+    height: 54px;
+    object-fit: contain;
+    border-radius: 8px;
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    padding: 4px;
+    flex-shrink: 0;
+  }
+  .detail-head-main { flex: 1; min-width: 0; }
+  .detail-name-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .detail-title { font-size: 17px; font-weight: 700; }
+  .detail-title.t-unique, .list-card-name.t-unique { color: var(--unique); }
+  .detail-title.t-skill, .detail-title.t-spirit, .list-card-name.t-skill, .list-card-name.t-spirit { color: var(--skill); }
+  .detail-title.t-passive, .detail-title.t-keystone, .detail-title.t-notable, .detail-title.t-ascendancy,
+  .list-card-name.t-passive, .list-card-name.t-keystone, .list-card-name.t-notable, .list-card-name.t-ascendancy { color: var(--passive); }
+  .detail-title.t-support, .list-card-name.t-support { color: var(--support); }
+  .detail-en { font-size: 13px; color: var(--text-muted); font-weight: 400; margin-left: 6px; }
+  .ext-link { font-size: 12px; color: var(--bronze); text-decoration: none; white-space: nowrap; }
+  .ext-link:hover { text-decoration: underline; }
+  .detail-sub { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+  .trilang-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .trilang-badge {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+  .cache-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    margin-bottom: 12px;
+    font-size: 11.5px;
+    color: var(--text-dim);
+  }
+  .cache-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: rgba(120, 184, 134, 0.12);
+    border: 1px solid rgba(120, 184, 134, 0.35);
+    color: var(--ok);
+    font-family: var(--font-mono);
+  }
+  .btn-refresh {
+    padding: 2px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .btn-refresh:hover { color: var(--bronze); border-color: var(--bronze-border); }
+
+  .meta-lines { font-size: 12.5px; color: var(--text-muted); margin-bottom: 10px; line-height: 1.7; }
+  .desc-green {
+    color: #82C99A;
+    font-size: 13px;
+    font-style: italic;
+    margin: 10px 0;
+    padding: 8px 10px;
+    background: rgba(120, 184, 134, 0.06);
+    border-left: 2px solid #5D9C73;
+    border-radius: 0 6px 6px 0;
+  }
+  .mods-box { border-top: 1px solid var(--border-soft); padding-top: 10px; margin-top: 8px; }
+  .mod-line { color: var(--affix); font-size: 13px; line-height: 1.65; padding-left: 10px; position: relative; }
+  .mod-line::before { content: "•"; position: absolute; left: 0; color: var(--text-dim); }
+  .qual-line { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-soft); color: var(--bronze); font-size: 12.5px; }
+  .flavour-line { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-soft); color: #9C7A54; font-style: italic; font-size: 12px; }
+
+  .cult-box {
+    margin-top: 10px;
+    padding: 10px 12px;
+    background: rgba(201, 93, 99, 0.08);
+    border: 1px solid rgba(201, 93, 99, 0.35);
+    border-radius: 8px;
+  }
+  .cult-title { font-size: 12px; font-weight: 600; color: #E08288; margin-bottom: 5px; }
+  .cult-line { color: #F0B6BA; font-size: 12.5px; line-height: 1.6; padding-left: 12px; position: relative; }
+  .cult-line::before { content: "✦"; position: absolute; left: 0; font-size: 9px; top: 2px; color: #E08288; }
+
+  .rel-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-top: 12px;
+  }
+  .rel-title { font-size: 13px; font-weight: 600; color: var(--bronze); margin-bottom: 8px; }
+  .rel-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 7px; }
+  .rel-row:last-child { margin-bottom: 0; }
+
+  .rec-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-top: 12px;
+  }
+  .rec-title { font-size: 13px; font-weight: 600; color: var(--bronze); margin-bottom: 10px; }
+  .rec-row {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 7px 10px;
+    background: var(--bg-deep);
+    border: 1px solid var(--border-soft);
+    border-radius: 7px;
+    margin-bottom: 6px;
+  }
+  .rec-tier { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--bronze); width: 28px; flex-shrink: 0; }
+  .rec-gems { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+  .rec-gem-chip {
+    padding: 2px 9px;
+    border-radius: 99px;
+    font-size: 12px;
+    cursor: pointer;
+    border: 1px solid var(--skill-border);
+    background: var(--skill-bg);
+    color: var(--skill);
+  }
+  .rec-gem-chip:hover { background: var(--skill); color: #111214; font-weight: 600; }
+
+  .list-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .list-card {
+    display: flex;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: border-color .12s, background .12s;
+  }
+  .list-card:hover { border-color: var(--bronze-border); background: var(--bg-elevated); }
+  .list-card img {
+    width: 38px; height: 38px; object-fit: contain;
+    background: var(--bg-deep); border: 1px solid var(--border); border-radius: 6px; padding: 2px; flex-shrink: 0;
+  }
+  .list-card-info { flex: 1; min-width: 0; }
+  .list-card-name { font-size: 13.5px; font-weight: 600; }
+  .list-card-meta { font-size: 11.5px; color: var(--text-dim); margin: 2px 0 4px; }
+  .list-card-desc { font-size: 12px; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+  .mod-card { padding: 9px 12px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 7px; overflow-wrap: anywhere; }
+  .mod-card-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; font-size: 11.5px; color: var(--bronze); margin-bottom: 3px; }
+  .mod-card-txt { font-size: 12.5px; color: var(--affix); }
+
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2B303A; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #3D4452; }
+
+  /* Responsive Layout: 1280px Desktop Tuning */
+  @media (max-width: 1360px) {
+    .app { grid-template-columns: 212px minmax(0, 1fr) 44%; }
+    .center-top { padding: 6px 12px; gap: 6px 8px; }
+    .atlas-top { padding: 0 12px; }
+    .lang-btn { padding: 4px 7px; font-size: 11.5px; }
+    .toggle-btn { padding: 4px 7px; font-size: 11.5px; }
+  }
+
+  @media (max-width: 1180px) {
+    .atlas-tag { display: none; }
+  }
+
+  /* Responsive Layout: 768px Tablet (2-column + slide-over Sidebar Drawer) */
+  @media (max-width: 1024px) {
+    .app { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: min(286px, 84vw);
+      z-index: 90;
+      transform: translateX(-100%);
+      visibility: hidden;
+      transition: transform .2s ease, visibility .2s;
+      box-shadow: 8px 0 28px rgba(0, 0, 0, 0.55);
+    }
+    .app.drawer-open .sidebar { transform: translateX(0); visibility: visible; }
+    .app.drawer-open .drawer-mask { display: block; }
+    .btn-drawer, .btn-drawer-close { display: inline-flex; }
+    .hist-del { opacity: 0.7; min-width: 24px; min-height: 24px; }
+
+    .center-top { padding: 6px 10px; gap: 6px; }
+    .center-title-wrap { flex: 1 1 100%; }
+    .top-controls { width: 100%; gap: 4px; }
+    .lang-btn, .toggle-btn { padding: 4px 6px; font-size: 11.5px; min-height: 28px; }
+    .center-body, .atlas-body { padding: 12px 12px 18px; }
+    .center-input-bar { padding: 8px 10px 10px; }
+    .atlas-top { padding: 0 10px; }
+    .atlas-tab { padding: 5px 8px; font-size: 12px; }
+    .facet-box { max-height: 118px; overflow-y: auto; }
+    .detail-card { padding: 12px 14px; }
+    .detail-head { gap: 10px; }
+    .detail-icon { width: 44px; height: 44px; }
+    .detail-title { font-size: 15.5px; }
+    .summary-card, .rel-card, .rec-card { padding: 12px 13px; }
+  }
+
+  /* Responsive Layout: 390px Mobile (Single-pane Switcher + Sidebar Drawer) */
+  @media (max-width: 720px) {
+    .app {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+    .mobile-pane-bar { display: flex; }
+    .center-top .btn-drawer { display: none; }
+    .center { border-right: none; }
+    .app[data-mobile-pane="search"] .atlas { display: none; }
+    .app[data-mobile-pane="atlas"] .center { display: none; }
+    .center-top { padding: 6px 10px; }
+    .empty-hero { margin-top: 22px; }
+    .empty-hero h2 { font-size: 17px; }
+    .user-bubble { max-width: 92%; }
+    .center-input-bar { padding: 8px 10px max(10px, env(safe-area-inset-bottom)); }
+    .query-input, .atlas-filter-input, .field-inp { font-size: 16px; }
+    .btn-send { padding: 0 14px; min-height: 38px; }
+    .atlas-top { min-height: 44px; padding: 4px 10px; }
+    .atlas-tab { padding: 6px 9px; font-size: 12.5px; }
+    .chip, .preset-btn, .facet-tag, .rec-gem-chip { min-height: 28px; display: inline-flex; align-items: center; }
+  }
+
+  @media (hover: none) {
+    .hist-del { opacity: 0.72; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="appRoot" data-mobile-pane="search">
+  <div class="drawer-mask" id="drawerMask" onclick="closeDrawer()" aria-hidden="true"></div>
+  <nav class="mobile-pane-bar" id="mobilePaneBar" aria-label="View Switcher">
+    <button type="button" class="btn-drawer" id="btnDrawerMobile" onclick="toggleDrawer()" aria-label="Menu" aria-expanded="false">☰</button>
+    <div class="mobile-pane-seg" role="tablist">
+      <button type="button" class="mobile-pane-btn active" id="paneBtnSearch" role="tab" aria-selected="true" onclick="setMobilePane('search')">
+        <span id="uiPaneSearch">檢索聯查</span>
+      </button>
+      <button type="button" class="mobile-pane-btn" id="paneBtnAtlas" role="tab" aria-selected="false" onclick="setMobilePane('atlas')">
+        <span id="uiPaneAtlas">三語圖鑑</span>
+        <span class="pane-dot" id="paneAtlasDot" aria-hidden="true"></span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar" id="sidebarPane">
+    <div class="sidebar-head">
+      <div class="brand-row">
+        <span class="brand-title" id="uiBrand">PoE2 三語聯動台</span>
+        <div class="brand-actions">
+          <span class="ver-pill" id="verPill">1.0.1</span>
+          <button type="button" class="btn-drawer-close" id="btnDrawerClose" onclick="closeDrawer()" aria-label="Close">×</button>
+        </div>
+      </div>
+      <button type="button" class="btn-new" id="uiBtnNew" onclick="newSession()">+ 新建聯查</button>
+    </div>
+    <div class="sidebar-scroll">
+      <div class="side-label" id="uiHistLabel">檢索歷史</div>
+      <div id="histList"></div>
+
+      <div class="side-label" id="uiPresetLabel" style="margin-top:14px;">快捷機制詞</div>
+      <div class="preset-wrap" id="presetWrap"></div>
+    </div>
+    <div class="sidebar-foot">
+      <div class="db-stats" id="dbStats">…</div>
+      <div class="foot-links">
+        <a class="portal-link" id="uiBackPortal" href="/%E8%B5%84%E6%96%99%E6%80%BB%E8%A7%88.html">← 返回資料總覽</a>
+        <span class="sig">iAhri-Agent-Share</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CENTER WORKBENCH -->
+  <main class="center">
+    <header class="center-top">
+      <div class="center-title-wrap">
+        <button type="button" class="btn-drawer" id="btnDrawerCenter" onclick="toggleDrawer()" aria-label="Menu" aria-expanded="false">☰</button>
+        <div class="center-title" id="centerTitle">PoE2 關鍵詞全庫聯動檢索</div>
+      </div>
+      <div class="top-controls">
+        <div class="lang-seg">
+          <button type="button" class="lang-btn active" data-lang="tw" onclick="setLang('tw')">繁體</button>
+          <button type="button" class="lang-btn" data-lang="cn" onclick="setLang('cn')">简体</button>
+          <button type="button" class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
+        </div>
+        <button type="button" class="toggle-btn active" id="btnStrict" onclick="toggleStrict()">精選</button>
+        <button type="button" class="toggle-btn" id="btnAiMode" onclick="toggleAiMode()">AI精選</button>
+        <button type="button" class="toggle-btn" id="btnApiCfg" onclick="openApiModal()" title="AI API" aria-label="AI API Settings">⚙</button>
+        <button type="button" class="toggle-btn" id="btnSupports" onclick="toggleSupports()">含輔助</button>
+        <button type="button" class="toggle-btn" id="uiBtnClear" onclick="newSession()">清空</button>
+      </div>
+    </header>
+
+    <div class="center-body" id="centerBody"></div>
+
+    <div class="center-input-bar">
+      <input class="query-input" id="queryInput" onkeydown="if(event.key==='Enter') runSearch()" />
+      <button type="button" class="btn-send" id="uiBtnSend" onclick="runSearch()">檢索</button>
+    </div>
+  </main>
+
+  <!-- RIGHT ATLAS -->
+  <section class="atlas">
+    <header class="atlas-top">
+      <div class="atlas-tabs" id="atlasTabs">
+        <button type="button" class="atlas-tab active" data-tab="unique" onclick="switchAtlasTab('unique')">暗金</button>
+        <button type="button" class="atlas-tab" data-tab="skill" onclick="switchAtlasTab('skill')">技能</button>
+        <button type="button" class="atlas-tab" data-tab="support" onclick="switchAtlasTab('support')">輔助</button>
+        <button type="button" class="atlas-tab" data-tab="passive" onclick="switchAtlasTab('passive')">天賦</button>
+        <button type="button" class="atlas-tab" data-tab="ascendancy" onclick="switchAtlasTab('ascendancy')">昇華</button>
+        <button type="button" class="atlas-tab" data-tab="mods" onclick="switchAtlasTab('mods')">詞綴</button>
+      </div>
+      <span class="atlas-tag" id="uiAtlasTag">PoE2 三語圖鑑</span>
+    </header>
+
+    <div class="atlas-body" id="atlasBody"></div>
+  </section>
+</div>
+
+<!-- AI API Settings Modal -->
+<div class="modal-mask" id="apiModal" role="dialog" aria-modal="true" aria-labelledby="uiModalTitle" onclick="if(event.target===this) closeApiModal()">
+  <div class="modal-box">
+    <div class="modal-title" id="uiModalTitle">AI 深度精選 API 設定（OpenAI 相容）</div>
+    <div class="field-row">
+      <label class="field-label" for="inpApiBase">Base URL</label>
+      <input class="field-inp" id="inpApiBase" placeholder="https://api.deepseek.com/v1" />
+    </div>
+    <div class="field-row">
+      <label class="field-label" id="uiApiKeyLabel" for="inpApiKey">API Key（僅存於本機瀏覽器 localStorage）</label>
+      <input class="field-inp" id="inpApiKey" type="password" placeholder="sk-..." />
+    </div>
+    <div class="field-row">
+      <label class="field-label" for="inpApiModel">Model</label>
+      <input class="field-inp" id="inpApiModel" placeholder="deepseek-chat" />
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn-back" id="uiModalCancel" onclick="closeApiModal()">取消</button>
+      <button type="button" class="btn-send" id="uiModalSave" style="padding:6px 14px;" onclick="saveApiModal()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const I18N = {
+  tw: {
+    brand: "PoE2 三語聯動台", newBtn: "+ 新建聯查", histLabel: "檢索歷史", presetLabel: "快捷機制詞",
+    noHist: "尚無檢索記錄", backPortal: "← 返回資料總覽", defaultTitle: "PoE2 關鍵詞全庫聯動檢索",
+    strictOn: "精選機制", strictOff: "寬鬆全詞", supportsBtn: "含輔助", clearBtn: "清空", sendBtn: "檢索",
+    placeholder: "輸入關鍵詞或構築需求（支援繁/簡/英，Enter 檢索）…",
+    atlasTag: "PoE2 三語圖鑑",
+    tabs: { unique: "暗金", skill: "技能", support: "輔助", passive: "天賦", ascendancy: "昇華", mods: "詞綴" },
+    presets: ["魔力", "能量護盾", "護甲", "生命", "暴擊", "荊棘", "閃電", "召喚物", "精魂", "格擋"],
+    heroTitle: "輸入任意關鍵詞，毫秒精選全庫聯動暗金 · 技能 · 天賦",
+    heroDesc: "採用三道硬門檻濾除無關白值雜魚，支援繁/簡/英切換與右側二跳圖譜深挖。",
+    heroExamples: [
+      ["範例：堆疊魔力生存與傷害 BD", "我需要构筑一个通过堆叠魔力达到获得生存以及伤害的BD"],
+      ["範例：護甲縮放構築", "護甲"],
+      ["範例：荊棘反傷", "荊棘"],
+    ],
+    tracePrefix: "本地三語精選聯查", traceBroad: "本地三語寬鬆聯查",
+    uLbl: "暗金", sLbl: "技能", pLbl: "天賦", mLbl: "詞綴",
+    linkedU: "聯動暗金：", linkedS: "聯動技能：", linkedP: "聯動天賦：", linkedSup: "聯動輔助：",
+    expandMore: n => `+ 展開其餘 ${n} 項`, collapseLess: "收起",
+    backList: "← 返回列表", detailSubHint: "含三語對照、栽培詞池與二跳聯動",
+    wikiLink: "編年史 ↗", refreshBtn: "聯網校驗更新", tagPrefix: "標籤：",
+    cultTitle: "瓦爾栽培 / Cultivated 變體詞池", qualPrefix: "品質額外效果：",
+    recTitle: "Recommended Support Gems 推薦輔助寶石",
+    relTitle: "與此條目強聯動（二跳圖譜）", relU: "關聯暗金：", relS: "關聯技能：", relP: "關聯天賦：",
+    cacheArchived: v => `剛聯網校驗並歸檔 · ${v}`, cacheLocal: v => `本地已歸檔 · ${v}`,
+    filterPlaceholder: "篩選本分類（繁/簡/英）…", onlyCultBtn: "僅看瓦爾栽培", resetFilter: "重置篩選",
+    totalCount: n => `共 ${n} 條`, noMatch: "無符合條件的條目",
+    spiritTag: "精魂寶石", modsEmpty: "請先在中間輸入關鍵詞檢索，這裡將列出對應裝備詞綴。",
+    modsHeader: (q, n) => `與「${q}」相關的本地詞綴（共 ${n} 條）`,
+    traceDetail: (terms, strict) => `檢索模式：${strict ? "精選硬門檻（已濾除常規偷取/再生/白值雜魚）" : "寬鬆全詞匹配"}<br/>擴展檢索詞：${terms}`,
+    dbStats: (d, c, st, pt) => `底座 ${d.db_version} · 暗金 ${c.unique||0}（栽培 ${d.cultivated_unique_count||0}）<br/>技能 ${st} · 輔助 ${c.support||0} · 天賦 ${pt}`,
+    paneSearch: "檢索聯查", paneAtlas: "三語圖鑑", menuLabel: "打開側邊欄", closeLabel: "關閉側邊欄",
+    modalTitle: "AI 深度精選 API 設定（OpenAI 相容）", apiKeyLabel: "API Key（僅存於本機瀏覽器 localStorage）", cancelBtn: "取消", saveBtn: "保存",
+  },
+  cn: {
+    brand: "PoE2 三语联动台", newBtn: "+ 新建联查", histLabel: "检索历史", presetLabel: "快捷机制词",
+    noHist: "暂无检索记录", backPortal: "← 返回资料总览", defaultTitle: "PoE2 关键词全库联动检索",
+    strictOn: "精选机制", strictOff: "宽松全词", supportsBtn: "含辅助", clearBtn: "清空", sendBtn: "检索",
+    placeholder: "输入关键词或构筑需求（支持繁/简/英，Enter 检索）…",
+    atlasTag: "PoE2 三语图鉴",
+    tabs: { unique: "暗金", skill: "技能", support: "辅助", passive: "天赋", ascendancy: "升华", mods: "词缀" },
+    presets: ["魔力", "能量护盾", "护甲", "生命", "暴击", "荆棘", "闪电", "召唤物", "精魂", "格挡"],
+    heroTitle: "输入任意关键词，毫秒精选全库联动暗金 · 技能 · 天赋",
+    heroDesc: "采用三道硬门槛滤除无关白值杂鱼，支持繁/简/英切换与右侧二跳图谱深挖。",
+    heroExamples: [
+      ["示例：堆叠魔力生存与伤害 BD", "我需要构筑一个通过堆叠魔力达到获得生存以及伤害的BD"],
+      ["示例：护甲缩放构筑", "护甲"],
+      ["示例：荆棘反伤", "荆棘"],
+    ],
+    tracePrefix: "本地三语精选联查", traceBroad: "本地三语宽松联查",
+    uLbl: "暗金", sLbl: "技能", pLbl: "天赋", mLbl: "词缀",
+    linkedU: "联动暗金：", linkedS: "联动技能：", linkedP: "联动天赋：", linkedSup: "联动辅助：",
+    expandMore: n => `+ 展开其余 ${n} 项`, collapseLess: "收起",
+    backList: "← 返回列表", detailSubHint: "含三语对照、栽培词池与二跳联动",
+    wikiLink: "编年史 ↗", refreshBtn: "联网校验更新", tagPrefix: "标签：",
+    cultTitle: "瓦尔栽培 / Cultivated 变体词池", qualPrefix: "品质额外效果：",
+    recTitle: "Recommended Support Gems 推荐辅助宝石",
+    relTitle: "与此条目强联动（二跳图谱）", relU: "关联暗金：", relS: "关联技能：", relP: "关联天赋：",
+    cacheArchived: v => `刚联网校验并归档 · ${v}`, cacheLocal: v => `本地已归档 · ${v}`,
+    filterPlaceholder: "筛选本分类（繁/简/英）…", onlyCultBtn: "仅看瓦尔栽培", resetFilter: "重置筛选",
+    totalCount: n => `共 ${n} 条`, noMatch: "无符合条件的条目",
+    spiritTag: "精魂宝石", modsEmpty: "请先在中间输入关键词检索，这里将列出对应装备词缀。",
+    modsHeader: (q, n) => `与「${q}」相关的本地词缀（共 ${n} 条）`,
+    traceDetail: (terms, strict) => `检索模式：${strict ? "精选硬门槛（已滤除常规偷取/再生/白值杂鱼）" : "宽松全词匹配"}<br/>扩展检索词：${terms}`,
+    dbStats: (d, c, st, pt) => `底座 ${d.db_version} · 暗金 ${c.unique||0}（栽培 ${d.cultivated_unique_count||0}）<br/>技能 ${st} · 辅助 ${c.support||0} · 天赋 ${pt}`,
+    paneSearch: "检索联查", paneAtlas: "三语图鉴", menuLabel: "打开侧边栏", closeLabel: "关闭侧边栏",
+    modalTitle: "AI 深度精选 API 设置（OpenAI 兼容）", apiKeyLabel: "API Key（仅存于本机浏览器 localStorage）", cancelBtn: "取消", saveBtn: "保存",
+  },
+  en: {
+    brand: "PoE2 Synergy Atlas", newBtn: "+ New Query", histLabel: "History", presetLabel: "Quick Mechanics",
+    noHist: "No history yet", backPortal: "← Back to Portal", defaultTitle: "PoE2 Trilingual Synergy Search",
+    strictOn: "Strict Mech", strictOff: "Broad Match", supportsBtn: "Supports", clearBtn: "Clear", sendBtn: "Search",
+    placeholder: "Enter mechanic or build goal (EN/ZH, Enter to search)…",
+    atlasTag: "PoE2 Atlas",
+    tabs: { unique: "Uniques", skill: "Skills", support: "Supports", passive: "Passives", ascendancy: "Ascendancy", mods: "Mods" },
+    presets: ["Mana", "Energy Shield", "Armour", "Life", "Critical", "Thorns", "Lightning", "Minion", "Spirit", "Block"],
+    heroTitle: "Instant Cross-Atlas Synergy Search for Uniques, Skills & Passives",
+    heroDesc: "Hard mechanism gate filters out flat-stat filler. Click any chip or inline link for details & 2-hop synergies.",
+    heroExamples: [
+      ["Example: Mana Scaling Build", "Mana"],
+      ["Example: Armour Stacking", "Armour"],
+      ["Example: Thorns Build", "Thorns"],
+    ],
+    tracePrefix: "Local Strict Synergy", traceBroad: "Local Broad Search",
+    uLbl: "Uniques", sLbl: "Skills", pLbl: "Passives", mLbl: "Mods",
+    linkedU: "Uniques:", linkedS: "Skills:", linkedP: "Passives:", linkedSup: "Supports:",
+    expandMore: n => `+ ${n} more`, collapseLess: "Less",
+    backList: "← Back to list", detailSubHint: "Trilingual + Cultivated + 2-hop Graph",
+    wikiLink: "poe2db ↗", refreshBtn: "Refresh Web", tagPrefix: "Tags: ",
+    cultTitle: "Vaal Cultivated Variant Pool", qualPrefix: "Quality Bonus: ",
+    recTitle: "Recommended Support Gems",
+    relTitle: "2-Hop Related Synergies", relU: "Uniques:", relS: "Skills:", relP: "Passives:",
+    cacheArchived: v => `Fetched & Archived · ${v}`, cacheLocal: v => `Local Cache · ${v}`,
+    filterPlaceholder: "Filter category (EN/ZH)…", onlyCultBtn: "Cultivated Only", resetFilter: "Reset",
+    totalCount: n => `${n} items`, noMatch: "No matching items",
+    spiritTag: "Spirit Gem", modsEmpty: "Run a search in the center pane to view related item mods.",
+    modsHeader: (q, n) => `Local mods related to "${q}" (${n})`,
+    traceDetail: (terms, strict) => `Mode: ${strict ? "Strict Mechanism Gate" : "Broad Match"}<br/>Expanded: ${terms}`,
+    dbStats: (d, c, st, pt) => `Base ${d.db_version} · Uniques ${c.unique||0} (Cult ${d.cultivated_unique_count||0})<br/>Skills ${st} · Supports ${c.support||0} · Passives ${pt}`,
+    paneSearch: "Search", paneAtlas: "Atlas", menuLabel: "Open sidebar", closeLabel: "Close sidebar",
+    modalTitle: "AI Curate API Settings (OpenAI Compatible)", apiKeyLabel: "API Key (stored locally in browser localStorage)", cancelBtn: "Cancel", saveBtn: "Save",
+  }
+};
+
+const STATE = {
+  lang: localStorage.getItem("poe2_wb_lang") || "tw",
+  strict: true,
+  aiMode: localStorage.getItem("poe2_wb_ai_mode") === "1",
+  apiBase: localStorage.getItem("poe2_wb_api_base") || "https://api.deepseek.com/v1",
+  apiKey: localStorage.getItem("poe2_wb_api_key") || "",
+  apiModel: localStorage.getItem("poe2_wb_api_model") || "deepseek-chat",
+  includeSupports: false,
+  currentQuery: "",
+  lastResult: null,
+  lastResultMode: "search",
+  expandedGroups: {}, // { unique: bool, skill: bool, passive: bool }
+  history: JSON.parse(localStorage.getItem("poe2_wb_history") || "[]"),
+  atlasTab: "unique",
+  atlasMode: "list",
+  currentDetail: null,
+  atlasFilter: "",
+  selectedTags: [],
+  onlyCultivated: false,
+  statusData: null,
+  mobilePane: "search",
+};
+
+function T() { return I18N[STATE.lang] || I18N.tw; }
+
+function esc(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function jsStr(s) {
+  return esc(JSON.stringify(String(s || "")));
+}
+
+function isMobileViewport() {
+  return window.matchMedia && window.matchMedia("(max-width: 720px)").matches;
+}
+
+function setMobilePane(pane) {
+  STATE.mobilePane = pane === "atlas" ? "atlas" : "search";
+  const root = document.getElementById("appRoot");
+  if (root) root.dataset.mobilePane = STATE.mobilePane;
+  const btnS = document.getElementById("paneBtnSearch");
+  const btnA = document.getElementById("paneBtnAtlas");
+  if (btnS) {
+    btnS.classList.toggle("active", STATE.mobilePane === "search");
+    btnS.setAttribute("aria-selected", STATE.mobilePane === "search" ? "true" : "false");
+  }
+  if (btnA) {
+    btnA.classList.toggle("active", STATE.mobilePane === "atlas");
+    btnA.setAttribute("aria-selected", STATE.mobilePane === "atlas" ? "true" : "false");
+  }
+  if (STATE.mobilePane === "atlas") {
+    const dot = document.getElementById("paneAtlasDot");
+    if (dot) dot.classList.remove("on");
+  }
+}
+
+function setDrawerOpen(open) {
+  const root = document.getElementById("appRoot");
+  if (!root) return;
+  const wasOpen = root.classList.contains("drawer-open");
+  root.classList.toggle("drawer-open", !!open);
+  ["btnDrawerCenter", "btnDrawerMobile"].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) b.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  if (open) document.getElementById("btnDrawerClose").focus();
+  else if (wasOpen) document.getElementById(isMobileViewport() ? "btnDrawerMobile" : "btnDrawerCenter").focus();
+}
+
+function toggleDrawer() {
+  const root = document.getElementById("appRoot");
+  setDrawerOpen(!(root && root.classList.contains("drawer-open")));
+}
+
+function closeDrawer() {
+  setDrawerOpen(false);
+}
+
+function iconSrc(item) {
+  if (item.icon_local) return "/" + item.icon_local.replace(/^\/+/, "");
+  return item.icon_url || "";
+}
+
+async function fetchJsonSafe(url) {
+  const res = await fetch(url);
+  const text = await res.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch (_) {}
+  if (!res.ok || !data) {
+    if (res.status === 404) {
+      throw new Error("本地 8765 端口为旧版服务，请双击「启动三语联动工作台.cmd」自动重启。");
+    }
+    throw new Error((data && data.error) || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+function applyStaticI18n() {
+  const t = T();
+  document.title = t.brand;
+  document.getElementById("uiBrand").textContent = t.brand;
+  document.getElementById("uiBtnNew").textContent = t.newBtn;
+  document.getElementById("uiHistLabel").textContent = t.histLabel;
+  document.getElementById("uiPresetLabel").textContent = t.presetLabel;
+  document.getElementById("uiBackPortal").textContent = t.backPortal;
+  document.getElementById("uiBtnClear").textContent = t.clearBtn;
+  document.getElementById("uiBtnSend").textContent = t.sendBtn;
+  document.getElementById("uiAtlasTag").textContent = t.atlasTag;
+  document.getElementById("uiPaneSearch").textContent = t.paneSearch;
+  document.getElementById("uiPaneAtlas").textContent = t.paneAtlas;
+  document.getElementById("uiModalTitle").textContent = t.modalTitle;
+  document.getElementById("uiApiKeyLabel").textContent = t.apiKeyLabel;
+  document.getElementById("uiModalCancel").textContent = t.cancelBtn;
+  document.getElementById("uiModalSave").textContent = t.saveBtn;
+  ["btnDrawerCenter", "btnDrawerMobile"].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) b.setAttribute("aria-label", t.menuLabel);
+  });
+  const closeBtn = document.getElementById("btnDrawerClose");
+  if (closeBtn) closeBtn.setAttribute("aria-label", t.closeLabel);
+  document.getElementById("queryInput").placeholder = t.placeholder;
+  document.getElementById("btnSupports").textContent = t.supportsBtn;
+  const btnStrict = document.getElementById("btnStrict");
+  btnStrict.textContent = STATE.strict ? t.strictOn : t.strictOff;
+  btnStrict.classList.toggle("active", STATE.strict);
+  const btnAi = document.getElementById("btnAiMode");
+  btnAi.textContent = STATE.lang === "en" ? "AI Curate" : (STATE.lang === "cn" ? "AI精选" : "AI精選");
+  btnAi.classList.toggle("active-ai", STATE.aiMode);
+  if (!STATE.currentQuery) document.getElementById("centerTitle").textContent = t.defaultTitle;
+
+  document.querySelectorAll(".atlas-tab").forEach(b => {
+    const k = b.dataset.tab;
+    if (t.tabs[k]) b.textContent = t.tabs[k];
+  });
+  document.getElementById("presetWrap").innerHTML = t.presets
+    .map(p => `<button type="button" class="preset-btn" onclick="runSearch(${jsStr(p)})">${esc(p)}</button>`).join("");
+  renderHistory();
+  if (STATE.statusData) renderDbStats(STATE.statusData);
+}
+
+function setLang(lang) {
+  STATE.lang = lang;
+  STATE.selectedTags = [];
+  localStorage.setItem("poe2_wb_lang", lang);
+  document.querySelectorAll(".lang-btn").forEach(b => b.classList.toggle("active", b.dataset.lang === lang));
+  applyStaticI18n();
+  if (STATE.currentQuery) runSearch(STATE.currentQuery, { skipHistory: true, keepDetail: true, keepPane: true });
+  else renderEmptyHero();
+  if (STATE.atlasMode === "detail" && STATE.currentDetail) {
+    openDetail(STATE.currentDetail.type, STATE.currentDetail.slug, false, { autoFocusAtlas: false });
+  } else {
+    loadAtlasList(STATE.atlasTab);
+  }
+}
+
+function toggleStrict() {
+  STATE.strict = !STATE.strict;
+  applyStaticI18n();
+  if (STATE.currentQuery && !STATE.aiMode) runSearch(STATE.currentQuery, { skipHistory: true, keepDetail: true });
+}
+
+function toggleAiMode() {
+  STATE.aiMode = !STATE.aiMode;
+  localStorage.setItem("poe2_wb_ai_mode", STATE.aiMode ? "1" : "0");
+  applyStaticI18n();
+  if (STATE.aiMode && !STATE.apiKey) {
+    openApiModal();
+  }
+}
+
+function openApiModal() {
+  document.getElementById("inpApiBase").value = STATE.apiBase;
+  document.getElementById("inpApiKey").value = STATE.apiKey;
+  document.getElementById("inpApiModel").value = STATE.apiModel;
+  document.getElementById("apiModal").classList.add("open");
+  document.getElementById("appRoot").inert = true;
+  document.getElementById("inpApiBase").focus();
+}
+
+function closeApiModal() {
+  document.getElementById("apiModal").classList.remove("open");
+  document.getElementById("appRoot").inert = false;
+  document.getElementById("btnApiCfg").focus();
+}
+
+function saveApiModal() {
+  STATE.apiBase = document.getElementById("inpApiBase").value.trim();
+  STATE.apiKey = document.getElementById("inpApiKey").value.trim();
+  STATE.apiModel = document.getElementById("inpApiModel").value.trim();
+  localStorage.setItem("poe2_wb_api_base", STATE.apiBase);
+  localStorage.setItem("poe2_wb_api_key", STATE.apiKey);
+  localStorage.setItem("poe2_wb_api_model", STATE.apiModel);
+  closeApiModal();
+}
+
+function renderAiMarkdown(md, uniques, skills, passives) {
+  let html = esc(md)
+    .replace(/^###\s+(.+)$/gm, "<h4>$1</h4>")
+    .replace(/^##\s+(.+)$/gm, "<h3>$1</h3>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/^[-*]\s+(.+)$/gm, "<li>$1</li>")
+    .replace(/(<li>.*<\/li>\n?)+/gs, m => `<ul>${m}</ul>`)
+    .replace(/\n/g, "<br/>");
+  const ents = [
+    ...(uniques || []).map(x => ({ cls: "ref-unique", et: x.entity_type, slug: x.slug, name: x.name })),
+    ...(skills || []).map(x => ({ cls: "ref-skill", et: x.entity_type, slug: x.slug, name: x.name })),
+    ...(passives || []).map(x => ({ cls: "ref-passive", et: x.entity_type, slug: x.slug, name: x.name })),
+  ].filter(e => e.name).sort((a, b) => b.name.length - a.name.length);
+  const parts = html.split(/(<[^>]+>)/g);
+  for (let i = 0; i < parts.length; i += 2) {
+    let seg = parts[i];
+    for (const ent of ents) {
+      const en = esc(ent.name);
+      if (!seg.includes(en)) continue;
+      const rep = `<a href="#" class="inline-ref ${ent.cls}" onclick="event.preventDefault();openDetail(${jsStr(ent.et)},${jsStr(ent.slug)})">${en}</a>`;
+      const sub = seg.split(/(<[^>]+>)/g);
+      for (let j = 0; j < sub.length; j += 2) {
+        if (sub[j].includes(en)) sub[j] = sub[j].split(en).join(rep);
+      }
+      seg = sub.join("");
+    }
+    parts[i] = seg;
+  }
+  return parts.join("");
+}
+
+function toggleSupports() {
+  STATE.includeSupports = !STATE.includeSupports;
+  document.getElementById("btnSupports").classList.toggle("active-sup", STATE.includeSupports);
+  if (STATE.currentQuery) runSearch(STATE.currentQuery, { skipHistory: true, keepDetail: true });
+}
+
+function renderEmptyHero() {
+  const t = T();
+  document.getElementById("centerBody").innerHTML = `
+    <div class="empty-hero">
+      <h2>${esc(t.heroTitle)}</h2>
+      <p>${esc(t.heroDesc)}</p>
+      <div class="preset-wrap" style="justify-content:center;">
+        ${t.heroExamples.map(([lbl, q]) => `<button type="button" class="preset-btn" onclick="runSearch(${jsStr(q)})">${esc(lbl)}</button>`).join("")}
+      </div>
+    </div>`;
+}
+
+function newSession() {
+  STATE.currentQuery = "";
+  STATE.lastResult = null;
+  STATE.lastResultMode = "search";
+  STATE.expandedGroups = {};
+  closeDrawer();
+  if (isMobileViewport()) setMobilePane("search");
+  document.getElementById("centerTitle").textContent = T().defaultTitle;
+  document.getElementById("queryInput").value = "";
+  renderEmptyHero();
+  renderHistory();
+}
+
+function saveHistory(q) {
+  STATE.history = [q, ...STATE.history.filter(x => x !== q)].slice(0, 20);
+  localStorage.setItem("poe2_wb_history", JSON.stringify(STATE.history));
+  renderHistory();
+}
+
+function deleteHistory(idx, ev) {
+  ev.stopPropagation();
+  STATE.history.splice(idx, 1);
+  localStorage.setItem("poe2_wb_history", JSON.stringify(STATE.history));
+  renderHistory();
+}
+
+function renderHistory() {
+  const el = document.getElementById("histList");
+  if (!STATE.history.length) {
+    el.innerHTML = `<div style="font-size:12px;color:var(--text-dim);padding:6px 4px;">${esc(T().noHist)}</div>`;
+    return;
+  }
+  el.innerHTML = STATE.history.map((q, i) => `
+    <div class="hist-item ${q === STATE.currentQuery ? "active" : ""}" role="button" tabindex="0" onclick="runSearch(STATE.history[${i}])" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();runSearch(STATE.history[${i}]);}">
+      <span class="hist-text" title="${esc(q)}">${esc(q)}</span>
+      <button type="button" class="hist-del" aria-label="Delete" onclick="deleteHistory(${i}, event)">×</button>
+    </div>
+  `).join("");
+}
+
+function renderDbStats(d) {
+  const c = d.counts || {};
+  const st = (c.skill || 0) + (c.spirit || 0);
+  const pt = (c.keystone || 0) + (c.notable || 0) + (c.ascendancy || 0);
+  document.getElementById("dbStats").innerHTML = T().dbStats(d, c, st, pt);
+}
+
+async function loadStatus() {
+  try {
+    const d = await fetchJsonSafe("/api/kb/status");
+    if (!d.ok && d.status !== "NEEDS_SYNC") return;
+    STATE.statusData = d;
+    document.getElementById("verPill").textContent = (d.active_version || "—") + (d.ready ? "" : " · NEEDS_SYNC");
+    renderDbStats(d);
+  } catch (e) {
+    document.getElementById("dbStats").textContent = e.message;
+  }
+}
+
+async function runSearch(inputQ, opts = {}) {
+  const q = (inputQ !== undefined ? inputQ : document.getElementById("queryInput").value).trim();
+  if (!q) return;
+  closeDrawer();
+  if (isMobileViewport() && !opts.keepPane) setMobilePane("search");
+  document.getElementById("queryInput").value = q;
+  STATE.currentQuery = q;
+  STATE.expandedGroups = {};
+  document.getElementById("centerTitle").textContent = q;
+  if (!opts.skipHistory) saveHistory(q);
+  else renderHistory();
+
+  const body = document.getElementById("centerBody");
+  if (STATE.aiMode) {
+    if (!STATE.apiKey) { openApiModal(); return; }
+    const activeVer = (STATE.statusData && STATE.statusData.active_version) || "1.0.0";
+    body.innerHTML = `<div style="color:var(--skill);padding:20px;">AI 深度精選中（基於本地 ${esc(activeVer)} 三語底座候補 → ${esc(STATE.apiModel)}）…</div>`;
+    try {
+      const res = await fetch("/api/kb/ai_build", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: q, lang: STATE.lang, supports: STATE.includeSupports,
+          api_base: STATE.apiBase, api_key: STATE.apiKey, model: STATE.apiModel,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      STATE.lastResult = data;
+      STATE.lastResultMode = "ai";
+      renderAiResult(data, opts.keepDetail);
+    } catch (err) {
+      body.innerHTML = `<div style="color:var(--danger);padding:20px;">${esc(err.message)}</div>`;
+    }
+    return;
+  }
+
+  body.innerHTML = `<div style="color:var(--text-muted);padding:20px;">…</div>`;
+
+  try {
+    const url = `/api/kb/search?q=${encodeURIComponent(q)}&lang=${STATE.lang}&supports=${STATE.includeSupports ? 1 : 0}&strict=${STATE.strict ? 1 : 0}`;
+    const data = await fetchJsonSafe(url);
+    if (!data.ok) throw new Error(data.error || "Search failed");
+    STATE.lastResult = data;
+    STATE.lastResultMode = "search";
+    renderSearchResult(data, opts.keepDetail);
+  } catch (err) {
+    body.innerHTML = `<div style="color:var(--danger);padding:20px;">${esc(err.message)}</div>`;
+  }
+}
+
+function toggleGroupExpand(gKey) {
+  STATE.expandedGroups[gKey] = !STATE.expandedGroups[gKey];
+  if (!STATE.lastResult) return;
+  if (STATE.lastResultMode === "ai") renderAiResult(STATE.lastResult, true);
+  else renderSearchResult(STATE.lastResult, true);
+}
+
+function renderChipBar(gKey, label, items, chipCls, defaultCap = 8) {
+  if (!items.length) return "";
+  const t = T();
+  const expanded = !!STATE.expandedGroups[gKey];
+  const visible = expanded ? items : items.slice(0, defaultCap);
+  const rest = items.length - defaultCap;
+  return `<div class="linked-bar"><span class="linked-label">${esc(label)}</span>` +
+    visible.map(it =>
+      `<button type="button" class="chip ${chipCls}" data-key="${esc(it.entity_type)}:${esc(it.slug)}" onclick="selectChip(this,${jsStr(it.entity_type)},${jsStr(it.slug)})">${esc(it.name)}</button>`
+    ).join("") +
+    (rest > 0 ? `<button type="button" class="chip chip-more" onclick="toggleGroupExpand(${jsStr(gKey)})">${esc(expanded ? t.collapseLess : t.expandMore(rest))}</button>` : "") +
+    `</div>`;
+}
+
+function renderAiResult(data, keepDetail = false) {
+  const t = T();
+  const c = data.counts || {};
+  const uChips = data.uniques || [];
+  const sChips = data.skills || [];
+  const pChips = data.passives || [];
+  let html = `
+    <div class="user-bubble-row"><div class="user-bubble">${esc(data.query)}</div></div>
+    <div class="trace-box">
+      <div class="trace-summary">
+        <span>▸ AI 深度精選（${esc(data.model)}）· 從 ${c.candidates || 0} 個本地候選精選：${esc(t.uLbl)} ${c.uniques||0} + ${esc(t.sLbl)} ${c.skills||0} + ${esc(t.pLbl)} ${c.passives||0}</span>
+        <span>${data.elapsed_sec}s · ${esc(data.active_version)}</span>
+      </div>
+    </div>
+  `;
+  html += renderChipBar("unique", t.linkedU, uChips, "chip-unique", 12);
+  html += renderChipBar("skill", t.linkedS, sChips, "chip-skill", 12);
+  html += renderChipBar("passive", t.linkedP, pChips, "chip-passive", 12);
+  html += `<div class="summary-card ai-md">${renderAiMarkdown(data.reply || "", uChips, sChips, pChips)}</div>`;
+  document.getElementById("centerBody").innerHTML = html;
+  syncActiveChip();
+  if (!keepDetail) {
+    const first = sChips[0] || uChips[0] || pChips[0];
+    if (first) openDetail(first.entity_type, first.slug, false, { autoFocusAtlas: false });
+  }
+}
+
+function toggleTraceBox(el) {
+  const isOpen = el.classList.toggle("open");
+  el.setAttribute("aria-expanded", isOpen ? "true" : "false");
+}
+
+function renderSearchResult(data, keepDetail = false) {
+  const t = T();
+  const c = data.counts || {};
+  const uChips = data.uniques || [];
+  const sChips = data.skills || [];
+  const pChips = data.passives || [];
+  const supChips = data.supports || [];
+
+  const traceHead = data.strict && !data.used_fallback ? t.tracePrefix : t.traceBroad;
+  let html = `
+    <div class="user-bubble-row"><div class="user-bubble">${esc(data.query)}</div></div>
+    <div class="trace-box" role="button" tabindex="0" aria-expanded="false" onclick="toggleTraceBox(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleTraceBox(this);}">
+      <div class="trace-summary">
+        <span><span class="trace-caret">▸</span>${esc(traceHead)} · ${esc(t.uLbl)} ${c.uniques || 0} + ${esc(t.sLbl)} ${c.skills || 0} + ${esc(t.pLbl)} ${c.passives || 0} + ${esc(t.mLbl)} ${c.mods || 0}</span>
+        <span>${data.elapsed_ms}ms · ${esc(data.active_version)}</span>
+      </div>
+      <div class="trace-detail">${t.traceDetail(esc((data.expanded_terms || []).join(" / ")), data.strict && !data.used_fallback)}</div>
+    </div>
+  `;
+
+  html += renderChipBar("unique", t.linkedU, uChips, "chip-unique", 8);
+  html += renderChipBar("skill", t.linkedS, sChips, "chip-skill", 8);
+  html += renderChipBar("passive", t.linkedP, pChips, "chip-passive", 8);
+  if (STATE.includeSupports) {
+    html += renderChipBar("support", t.linkedSup, supChips, "chip-support", 8);
+  }
+
+  if ((data.sections || []).length) {
+    html += `<div class="summary-card">`;
+    for (const sec of data.sections) {
+      html += `<div class="sec-block"><div class="sec-title">${esc(sec.title)}</div><ul class="sec-list">`;
+      for (const it of sec.items) {
+        const k = it.kind || sec.kind;
+        const refCls = k === "unique" ? "ref-unique" : (k === "skill" ? "ref-skill" : (k === "support" ? "ref-support" : "ref-passive"));
+        html += `<li><a href="#" class="inline-ref ${refCls}" onclick="event.preventDefault();openDetail(${jsStr(it.entity_type)},${jsStr(it.slug)})">${esc(it.name)}</a>` +
+          (it.badge ? `<span class="badge-mini">[${esc(it.badge)}]</span>` : "") +
+          (it.summary ? `：${esc(it.summary)}` : "") + `</li>`;
+      }
+      html += `</ul></div>`;
+    }
+    html += `</div>`;
+  } else {
+    html += `<div class="summary-card" style="color:var(--text-muted);">${esc(t.noMatch)}</div>`;
+  }
+
+  document.getElementById("centerBody").innerHTML = html;
+  syncActiveChip();
+
+  if (!keepDetail) {
+    const first = sChips[0] || uChips[0] || pChips[0];
+    if (first) {
+      openDetail(first.entity_type, first.slug, false, { autoFocusAtlas: false });
+    } else if (STATE.atlasTab === "mods") {
+      loadAtlasList("mods");
+    }
+  }
+}
+
+function syncActiveChip() {
+  document.querySelectorAll(".chip.active").forEach(b => b.classList.remove("active"));
+  if (!STATE.currentDetail) return;
+  const key = STATE.currentDetail.type + ":" + STATE.currentDetail.slug;
+  const btn = document.querySelector(`.chip[data-key="${CSS.escape(key)}"]`);
+  if (btn) btn.classList.add("active");
+}
+
+function selectChip(btn, etype, slug) {
+  document.querySelectorAll(".chip.active").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  openDetail(etype, slug, false, { autoFocusAtlas: true });
+}
+
+function tabForEntityType(etype) {
+  if (etype === "unique") return "unique";
+  if (etype === "skill" || etype === "spirit") return "skill";
+  if (etype === "support") return "support";
+  if (etype === "ascendancy") return "ascendancy";
+  return "passive";
+}
+
+function highlightAtlasTab(tab) {
+  STATE.atlasTab = tab;
+  document.querySelectorAll(".atlas-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+}
+
+function switchAtlasTab(tab) {
+  highlightAtlasTab(tab);
+  STATE.atlasMode = "list";
+  STATE.currentDetail = null;
+  STATE.selectedTags = [];
+  loadAtlasList(tab);
+}
+
+async function openDetail(etype, slug, forceRefresh = false, opts = {}) {
+  STATE.atlasMode = "detail";
+  STATE.currentDetail = { type: etype, slug };
+  highlightAtlasTab(tabForEntityType(etype));
+  syncActiveChip();
+
+  const shouldFocusAtlas = opts.autoFocusAtlas !== false;
+  if (isMobileViewport()) {
+    if (shouldFocusAtlas) {
+      setMobilePane("atlas");
+    } else if (STATE.mobilePane !== "atlas") {
+      const dot = document.getElementById("paneAtlasDot");
+      if (dot) dot.classList.add("on");
+    }
+  }
+
+  const body = document.getElementById("atlasBody");
+  body.innerHTML = `<div style="color:var(--text-muted);padding:20px;">…</div>`;
+
+  try {
+    const url = `/api/kb/detail?type=${encodeURIComponent(etype)}&slug=${encodeURIComponent(slug)}&lang=${STATE.lang}&refresh=${forceRefresh ? 1 : 0}`;
+    const data = await fetchJsonSafe(url);
+    if (!data.ok) throw new Error(data.error || "Detail failed");
+    renderDetailCard(data.item);
+    loadStatus();
+  } catch (err) {
+    body.innerHTML = `<div style="color:var(--danger);padding:20px;">${esc(err.message)}</div>`;
+  }
+}
+
+function renderDetailCard(item) {
+  const t = T();
+  const d = item.detail || {};
+  const cacheText = item.cache_status === "fetched_and_archived"
+    ? t.cacheArchived(item.active_version)
+    : (item.cache_status === "local_hit" ? t.cacheLocal(item.patch_version) : item.cache_status);
+
+  const props = (d.properties || []).slice(0, 6);
+  const reqText = d.requirements || item.req || "";
+  const descText = d.description || "";
+  const explicitMods = (d.explicit_mods && d.explicit_mods.length)
+    ? d.explicit_mods
+    : (item.mods ? item.mods.split("\n").filter(ln => !ln.startsWith("[瓦爾栽培") && !ln.startsWith("[瓦尔栽培") && !ln.startsWith("[Vaal Cultivated")) : []);
+  const implicitMods = d.implicit_mods || [];
+  const cultivatedMods = d.cultivated_mods || [];
+  const qualityMods = d.quality_mods || [];
+  const recSupports = d.recommended_supports || [];
+  const related = item.related || {};
+
+  const titleCls = `t-${item.entity_type}`;
+  const subParts = [item.base, item.entity_type === "spirit" ? t.spiritTag : "", item.sub_type].filter(Boolean);
+
+  let html = `
+    <div class="atlas-subbar">
+      <button type="button" class="btn-back" onclick="switchAtlasTab(${jsStr(STATE.atlasTab)})">${esc(t.backList)}</button>
+      <span style="font-size:11.5px;color:var(--text-dim);">${esc(t.detailSubHint)}</span>
+    </div>
+    <div class="cache-bar">
+      <span class="cache-pill">● ${esc(cacheText)}</span>
+      <button type="button" class="btn-refresh" onclick="openDetail(${jsStr(item.entity_type)},${jsStr(item.slug)}, true)">${esc(t.refreshBtn)}</button>
+    </div>
+    <div class="detail-card">
+      <div class="detail-head">
+        ${iconSrc(item) ? `<img class="detail-icon" src="${esc(iconSrc(item))}" onerror="this.style.display='none'" />` : ""}
+        <div class="detail-head-main">
+          <div class="detail-name-row">
+            <div>
+              <span class="detail-title ${titleCls}">${esc(item.name)}</span>
+              ${STATE.lang !== "en" && item.name_en ? `<span class="detail-en">${esc(item.name_en)}</span>` : ""}
+            </div>
+            ${item.source_url ? `<a class="ext-link" href="${esc(item.source_url)}" target="_blank" rel="noopener">${esc(t.wikiLink)}</a>` : ""}
+          </div>
+          ${subParts.length ? `<div class="detail-sub">${esc(subParts.join(" · "))}</div>` : ""}
+          <div class="trilang-row">
+            <span class="trilang-badge">繁：${esc(item.name_tw)}</span>
+            <span class="trilang-badge">简：${esc(item.name_cn)}</span>
+            <span class="trilang-badge">EN：${esc(item.name_en)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="meta-lines">
+        ${item.tags ? `<div>${esc(t.tagPrefix)}${esc(item.tags)}</div>` : ""}
+        ${props.map(p => `<div>${esc(p)}</div>`).join("")}
+        ${reqText ? `<div>${esc(reqText)}</div>` : ""}
+      </div>
+
+      ${descText ? `<div class="desc-green">${esc(descText)}</div>` : ""}
+      ${implicitMods.length ? `<div class="mods-box">${implicitMods.map(m => `<div class="mod-line" style="color:#B9C7EA;">${esc(m)}</div>`).join("")}</div>` : ""}
+      ${explicitMods.length ? `<div class="mods-box">${explicitMods.map(m => `<div class="mod-line">${esc(m)}</div>`).join("")}</div>` : ""}
+      ${cultivatedMods.length ? `
+        <div class="cult-box">
+          <div class="cult-title">${esc(t.cultTitle)}</div>
+          ${cultivatedMods.map(m => `<div class="cult-line">${esc(m)}</div>`).join("")}
+        </div>
+      ` : ""}
+      ${qualityMods.length ? `<div class="qual-line">${esc(t.qualPrefix)}${esc(qualityMods.join("；"))}</div>` : ""}
+      ${d.flavour ? `<div class="flavour-line">${esc(d.flavour)}</div>` : ""}
+    </div>
+  `;
+
+  if (recSupports.length) {
+    html += `
+      <div class="rec-card">
+        <div class="rec-title">${esc(t.recTitle)}</div>
+        ${recSupports.map(row => `
+          <div class="rec-row">
+            <span class="rec-tier">${esc(row.tier)}</span>
+            <div class="rec-gems">
+              ${row.gems.map(g => `<button type="button" class="rec-gem-chip" onclick="openDetail('support',${jsStr(g.slug)})">${esc(g.name)}</button>`).join("")}
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+
+  const relU = related.uniques || [];
+  const relS = related.skills || [];
+  const relP = related.passives || [];
+  if (relU.length || relS.length || relP.length) {
+    html += `<div class="rel-card"><div class="rel-title">${esc(t.relTitle)}</div>`;
+    if (relU.length) {
+      html += `<div class="rel-row"><span class="linked-label">${esc(t.relU)}</span>` +
+        relU.map(x => `<button type="button" class="chip chip-unique" onclick="openDetail(${jsStr(x.entity_type)},${jsStr(x.slug)})">${esc(x.name)}</button>`).join("") + `</div>`;
+    }
+    if (relS.length) {
+      html += `<div class="rel-row"><span class="linked-label">${esc(t.relS)}</span>` +
+        relS.map(x => `<button type="button" class="chip chip-skill" onclick="openDetail(${jsStr(x.entity_type)},${jsStr(x.slug)})">${esc(x.name)}</button>`).join("") + `</div>`;
+    }
+    if (relP.length) {
+      html += `<div class="rel-row"><span class="linked-label">${esc(t.relP)}</span>` +
+        relP.map(x => `<button type="button" class="chip chip-passive" onclick="openDetail(${jsStr(x.entity_type)},${jsStr(x.slug)})">${esc(x.name)}</button>`).join("") + `</div>`;
+    }
+    html += `</div>`;
+  }
+
+  document.getElementById("atlasBody").innerHTML = html;
+}
+
+async function loadAtlasList(tab) {
+  const t = T();
+  const body = document.getElementById("atlasBody");
+  if (tab === "mods") {
+    const mods = (STATE.lastResult && STATE.lastResult.mods) || [];
+    if (!mods.length) {
+      body.innerHTML = `<div style="color:var(--text-muted);padding:20px;">${esc(t.modsEmpty)}</div>`;
+      return;
+    }
+    body.innerHTML = `<div style="font-size:12px;color:var(--text-dim);margin-bottom:10px;">${esc(t.modsHeader(STATE.currentQuery, mods.length))}</div>` +
+      mods.map(m => `
+        <div class="mod-card">
+          <div class="mod-card-head">
+            <span>${esc(m.slot_name)} · ${esc(m.generation)}</span>
+            <span>${esc(m.tier_summary)}</span>
+          </div>
+          <div class="mod-card-txt">${esc(m.text)}</div>
+        </div>
+      `).join("");
+    return;
+  }
+
+  const extraBtn = tab === "unique"
+    ? `<button type="button" class="toggle-btn ${STATE.onlyCultivated ? "active" : ""}" id="btnOnlyCult" onclick="toggleOnlyCultivated()">${esc(t.onlyCultBtn)}</button>`
+    : "";
+
+  body.innerHTML = `
+    <div class="atlas-subbar">
+      <input class="atlas-filter-input" id="atlasFilterInput" value="${esc(STATE.atlasFilter)}" placeholder="${esc(t.filterPlaceholder)}" oninput="onAtlasFilter(this.value)" />
+      ${extraBtn}
+      <span id="atlasCount" style="font-size:11.5px;color:var(--text-dim);white-space:nowrap;"></span>
+    </div>
+    <div id="atlasFacets"></div>
+    <div id="atlasListWrap" class="list-grid"><div style="color:var(--text-muted);padding:12px;">…</div></div>
+  `;
+  await fetchAtlasListItems(tab, STATE.atlasFilter);
+}
+
+function toggleOnlyCultivated() {
+  STATE.onlyCultivated = !STATE.onlyCultivated;
+  const b = document.getElementById("btnOnlyCult");
+  if (b) b.classList.toggle("active", STATE.onlyCultivated);
+  fetchAtlasListItems(STATE.atlasTab, STATE.atlasFilter);
+}
+
+function toggleFacetTag(tag) {
+  if (STATE.selectedTags.includes(tag)) {
+    STATE.selectedTags = STATE.selectedTags.filter(x => x !== tag);
+  } else {
+    STATE.selectedTags = [...STATE.selectedTags, tag];
+  }
+  fetchAtlasListItems(STATE.atlasTab, STATE.atlasFilter);
+}
+
+function resetAtlasFilters() {
+  STATE.selectedTags = [];
+  STATE.atlasFilter = "";
+  STATE.onlyCultivated = false;
+  const inp = document.getElementById("atlasFilterInput");
+  if (inp) inp.value = "";
+  const b = document.getElementById("btnOnlyCult");
+  if (b) b.classList.remove("active");
+  fetchAtlasListItems(STATE.atlasTab, "");
+}
+
+let filterTimer = null;
+function onAtlasFilter(val) {
+  STATE.atlasFilter = val;
+  clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => fetchAtlasListItems(STATE.atlasTab, val), 180);
+}
+
+async function fetchAtlasListItems(tab, q) {
+  const t = T();
+  try {
+    const tagsParam = encodeURIComponent(STATE.selectedTags.join(","));
+    const url = `/api/kb/list?type=${encodeURIComponent(tab)}&q=${encodeURIComponent(q || "")}&lang=${STATE.lang}&tags=${tagsParam}&cultivated=${STATE.onlyCultivated ? 1 : 0}&limit=80`;
+    const data = await fetchJsonSafe(url);
+    const wrap = document.getElementById("atlasListWrap");
+    const cnt = document.getElementById("atlasCount");
+    const facetsEl = document.getElementById("atlasFacets");
+    if (!wrap) return;
+    if (cnt) cnt.textContent = t.totalCount(data.total || 0);
+    if (data.status === "NEEDS_SYNC") {
+      if (facetsEl) facetsEl.textContent = "";
+      wrap.textContent = data.error;
+      return;
+    }
+
+    if (facetsEl) {
+      const facets = data.facets || [];
+      if (facets.length) {
+        facetsEl.innerHTML = `<div class="facet-box">` +
+          facets.slice(0, 24).map(f => {
+            const on = STATE.selectedTags.includes(f.tag);
+            return `<button type="button" class="facet-tag ${on ? "active" : ""}" onclick="toggleFacetTag(${jsStr(f.tag)})">${esc(f.tag)}<span class="facet-cnt">${f.count}</span></button>`;
+          }).join("") +
+          (STATE.selectedTags.length ? `<button type="button" class="facet-tag" style="border-color:var(--danger);color:var(--danger);" onclick="resetAtlasFilters()">${esc(t.resetFilter)}</button>` : "") +
+          `</div>`;
+      } else {
+        facetsEl.innerHTML = "";
+      }
+    }
+
+    const items = data.items || [];
+    if (!items.length) {
+      wrap.innerHTML = `<div style="color:var(--text-dim);padding:14px;">${esc(t.noMatch)}</div>`;
+      return;
+    }
+    wrap.innerHTML = items.map(it => `
+      <div class="list-card" role="button" tabindex="0" onclick="openDetail(${jsStr(it.entity_type)},${jsStr(it.slug)})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDetail(${jsStr(it.entity_type)},${jsStr(it.slug)});}">
+        ${iconSrc(it) ? `<img src="${esc(iconSrc(it))}" loading="lazy" onerror="this.style.display='none'" />` : ""}
+        <div class="list-card-info">
+          <div class="list-card-name t-${esc(it.entity_type)}">${esc(it.name)} <span style="font-size:11.5px;color:var(--text-dim);font-weight:400;">${esc(it.name_en)}</span></div>
+          <div class="list-card-meta">${esc([it.base, it.tags].filter(Boolean).join(" · "))}</div>
+          <div class="list-card-desc">${esc((it.mods || "").replace(/\n/g, "；"))}</div>
+        </div>
+      </div>
+    `).join("");
+  } catch (err) {
+    const wrap = document.getElementById("atlasListWrap");
+    if (wrap) wrap.innerHTML = `<div style="color:var(--danger);padding:12px;">${esc(err.message)}</div>`;
+  }
+}
+
+document.addEventListener("keydown", ev => {
+  if (ev.key !== "Escape") return;
+  const modal = document.getElementById("apiModal");
+  if (modal && modal.classList.contains("open")) {
+    closeApiModal();
+    return;
+  }
+  const root = document.getElementById("appRoot");
+  if (root && root.classList.contains("drawer-open")) {
+    closeDrawer();
+  }
+});
+
+// Init
+document.querySelectorAll(".lang-btn").forEach(b => b.classList.toggle("active", b.dataset.lang === STATE.lang));
+applyStaticI18n();
+setMobilePane("search");
+renderEmptyHero();
+loadStatus();
+loadAtlasList("unique");
+</script>
+</body>
+</html>
