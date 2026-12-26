@@ -151,6 +151,10 @@ def validate_url(url: str) -> str:
         raise UntrustedURLError(f"Only default HTTPS port 443 is allowed: {url!r}")
 
     host = parsed.hostname
+    if host == "storage.googleapis.com" and re.fullmatch(
+        r"/chrome-for-testing-public/[0-9]+(?:\.[0-9]+){3}/win64/chrome-headless-shell-win64\.zip", parsed.path
+    ) and not parsed.query and not parsed.fragment:
+        return url
     if not host or host not in ALLOWED_HOSTS:
         raise UntrustedURLError(f"Untrusted URL host: {host!r}")
 

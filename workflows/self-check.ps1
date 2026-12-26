@@ -908,6 +908,10 @@ print('PY_ISO_OK')
         }
         'Special-character paths (CJK/space/quote/#), Python -E -s isolation with sibling imports, non-Python argv integrity, and runtime.py base/venv guard verified.'
     } $python 'project Python'
+    Invoke-Check Tools 'Browser resolver' {
+        $null = Invoke-LocalCommand $node @('--test','deploy/test_browser.mjs')
+        Invoke-LocalCommand $node @('tools/browser.mjs','--probe')
+    }
     Invoke-Check Tools 'Real passive tree rendering' {
         $null=Invoke-LocalCommand (Get-RequiredFile 'tools/poe-kit/passive-solver/passive_solver.cmd') @('self-test','--with-render')
         Invoke-LocalCommand 'powershell.exe' @('-NoProfile','-NonInteractive','-File','deploy/test_render_exit.ps1')

@@ -4,6 +4,12 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { existsSync as hasResolver } from 'node:fs';
+
+const resolverURL = new URL('../../../../tools/browser.mjs', import.meta.url);
+const browserOptions = hasResolver(resolverURL)
+  ? (await import(resolverURL.href)).resolveBrowser
+  : null;
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
@@ -79,7 +85,7 @@ async function main() {
 
   await mkdir(path.dirname(output), { recursive: true });
   const temporary = path.join(path.dirname(output), `.${randomUUID()}.mov`);
-  const browser = await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : { channel: 'chrome' }) });
+  const browser = await chromium.launch({ headless: true, ...(browserOptions ? { executablePath: browserOptions(chrome) } : chrome ? { executablePath: chrome } : { channel: 'chrome' }) });
   try {
     const context = await browser.newContext({
       viewport: { width, height },

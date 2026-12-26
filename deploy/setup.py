@@ -135,6 +135,18 @@ def python_env(name, wheelhouse, path):
         args.extend(['--wheelhouse', Path(wheelhouse).resolve()])
     run(Path(sys.executable).resolve(), '-I', '-B', '-X', 'utf8', TOOLS/'setup/runtime.py', *args, env=_python_env_vars())
 
+def ensure_browser(env):
+    probe = [NODE/'node.exe', TOOLS/'browser.mjs', '--probe']
+    result = subprocess.run(probe, cwd=ROOT, env=env, stderr=subprocess.PIPE)
+    if result.returncode == 2:
+        print('No browser found. Installing the pinned headless browser in this project.', flush=True)
+        unpack('browser', TOOLS/'runtime/browser', True)
+        run(*probe, env=env)
+    elif result.returncode:
+        if result.stderr:
+            print(result.stderr.decode('utf8', 'replace').strip(), file=sys.stderr)
+        result.check_returncode()
+
 def node():
     LOCAL.mkdir(parents=True, exist_ok=True)
     unpack('node', NODE, True)
@@ -152,6 +164,7 @@ def node():
             if json.loads(mod.read_text(encoding='utf8'))['version'] != lock['version']:
                 raise ValueError('Playwright drift')
             run(NODE/'node.exe', '-e', "require('playwright-core')", cwd=target, env=env)
+        ensure_browser(env)
 
 def passive():
     src = LOCAL / 'passive-source'

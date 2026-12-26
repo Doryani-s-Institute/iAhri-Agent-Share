@@ -18,7 +18,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "<本 skill>\scripts\build.p
 首次运行会在项目里铺开 `cards\item-card.html`、`data\item.json`、`assets\`，之后这些文件归项目所有，改它们而不是改 skill。
 `-Duration` 默认 10 秒，`-Fps` 默认 30，`-Out` 默认 `out\card.mp4`，`-StillAt 5.3` 额外导一张该时刻的静帧。显式传入的 `-Data` 必须存在。换文件名可保留已有成片，确认覆盖时用 `-ForceOutput`。
 
-依赖为 Playwright、FFmpeg 和本机 Chrome。工作区有 `tools/video-tools` 时复用其 Playwright 和 FFmpeg。有其他安装时可传 `-Playwright <包目录>`、`-FFmpeg <程序路径>`。缺少依赖时可在项目安装 `pnpm add playwright-core @ffmpeg-installer/win32-x64`。
+完整项目自动配置 Playwright、FFmpeg 和渲染浏览器。单独复制技能时仍需自备 Chrome。工作区有 `tools/video-tools` 时复用其 Playwright 和 FFmpeg。有其他安装时可传 `-Playwright <包目录>`、`-FFmpeg <程序路径>`。缺少依赖时可在项目安装 `pnpm add playwright-core @ffmpeg-installer/win32-x64`。
 
 ## 三条不能破的
 

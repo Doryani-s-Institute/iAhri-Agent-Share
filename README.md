@@ -1,6 +1,8 @@
 # iAhri-Agent-Share
 
-给本地 Agent 的 PoE 资料、构筑、工艺、文档和视频工作区。适用于 Windows x64，建议使用短路径，安装于普通用户可写的固定目录。需要 PowerShell、系统 curl 和 tar。浏览器出图需要本机 Chrome 或 Edge，动态卡默认 Chrome。下载及展开两个构筑引擎和开发工具需要数 GB 空间，视频环境另需大容量磁盘。请先核对上游许可及本机策略。
+给本地 Agent 的 PoE 资料、构筑、工艺、文档和视频工作区。适用于 Windows x64，建议使用短路径，安装于普通用户可写的固定目录。需要 PowerShell、系统 curl 和 tar。天赋、卡片及动效渲染共用浏览器。首次安装自动检测 Edge 或 Chrome，未找到时下载经过 SHA-256 校验的 Chrome Headless Shell 到项目目录。下载及展开两个构筑引擎和开发工具需要数 GB 空间，视频环境另需大容量磁盘。请先核对上游许可及本机策略。
+
+需要指定已有浏览器时，把环境变量 POE_BROWSER_PATH 设为可信浏览器的绝对路径。若希望只用项目内的无头浏览器，在当前 PowerShell 会话执行 $env:POE_BROWSER='portable' 后安装。离线部署时请备好对应缓存。浏览器只用于可信的本地渲染内容。
 
 ## 让 Agent 部署
 

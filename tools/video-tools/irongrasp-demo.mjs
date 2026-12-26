@@ -2,6 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "./node_modules/playwright-core/index.mjs";
+import { resolveBrowser } from "../browser.mjs";
 
 const source = new URL("./templates/irongrasp.html", import.meta.url);
 const { values: options, positionals } = parseArgs({
@@ -12,6 +13,7 @@ const { values: options, positionals } = parseArgs({
     item: { type: "string" },
     variant: { type: "string" },
     "cue-plan": { type: "string" },
+    chrome: { type: "string" },
   },
 });
 if (positionals.length > 1) throw new Error("Expected at most one output directory.");
@@ -141,8 +143,12 @@ if (options["check-only"]) {
   }));
   process.exit(0);
 }
+if (Object.hasOwn(options, "chrome") && !String(options.chrome).trim()) {
+  throw new Error("Invalid --chrome browser path: value cannot be empty.");
+}
+const executablePath = resolveBrowser(options.chrome);
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ channel: "chrome", args: ["--force-color-profile=srgb"] });
+const browser = await chromium.launch({ executablePath, headless: true, args: ["--force-color-profile=srgb"] });
 
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });

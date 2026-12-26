@@ -7,16 +7,16 @@
 | 从口播理解上下文、找实体及查证 | Codex 和本 Skill。查新资料时需要能访问同代编年史，已有同版本证据与素材时可离线继续制作 |
 | 播放动效和检查时间点 | Chrome 或 Edge。打开包内的 `assets/preview.html` |
 | 导入 SRT、下载已知原图、检查计划 | Node.js 22 或更新的 LTS |
-| 导出透明动画 | Node.js、`playwright-core`、本机 Chrome、FFmpeg。最终作品需要导入支持透明素材的剪辑软件，或使用 FFmpeg 合成 |
+| 导出透明动画 | Node.js、`playwright-core`、项目浏览器或本机 Chrome、FFmpeg。最终作品需要导入支持透明素材的剪辑软件，或使用 FFmpeg 合成 |
 | 从录屏转写 | 可选。已有 SRT 时跳过。可用剪辑软件字幕识别，或用 Python、`faster-whisper` 和本地模型 |
 
 本项目使用仓库根目录下的 .agents/skills/poe-build-motion，避免在用户目录同时注册同名技能。重新打开 Codex 聊天后输入 `$poe-build-motion`。安装整个文件夹可保留脚本、预览器和模板。也可在聊天中直接引用本包的 `SKILL.md`。本包直接使用 Codex 的语义理解和检索能力，无需额外配置 API 密钥或安装 MCP 插件。
 
 [Codex Skill 安装位置](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills)
 
-新电脑可用 PowerShell 安装导出依赖。在 Skill 文件夹中运行 `npm install --no-save --no-package-lock playwright-core`。将带 `prores_ks` 编码器的 FFmpeg 加入 PATH，使用 `ffmpeg -hide_banner -encoders | Select-String prores_ks` 检查。Chrome 和依赖位于其他目录时，用 `--chrome`、`--playwright`、`--ffmpeg` 传绝对路径。Windows 含空格的路径用引号。
+完整项目运行根目录的安装脚本即可。单独复制技能时可用 PowerShell 安装导出依赖。在 Skill 文件夹中运行 `npm install --no-save --no-package-lock playwright-core`。将带 `prores_ks` 编码器的 FFmpeg 加入 PATH，使用 `ffmpeg -hide_banner -encoders | Select-String prores_ks` 检查。Chrome 和依赖位于其他目录时，用 `--chrome`、`--playwright`、`--ffmpeg` 传绝对路径。Windows 含空格的路径用引号。
 
-以下工具路径相对于仓库根目录。当前工作区可复用 `./tools/video-tools/node_modules/playwright-core` 和 `./tools/video-tools/ffmpeg/bin/ffmpeg.exe` 以及本机 Chrome。使用 install.ps1 -Video 增加本地转写环境。
+以下工具路径相对于仓库根目录。当前工作区可复用 `./tools/video-tools/node_modules/playwright-core` 和 `./tools/video-tools/ffmpeg/bin/ffmpeg.exe` 以及共用渲染浏览器。使用 install.ps1 -Video 增加本地转写环境。
 
 ## 跑通示例
 

@@ -3,6 +3,12 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { existsSync as hasResolver } from 'node:fs';
+
+const resolverURL = new URL('../../../../tools/browser.mjs', import.meta.url);
+const browserOptions = hasResolver(resolverURL)
+  ? (await import(resolverURL.href)).resolveBrowser
+  : null;
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -27,7 +33,7 @@ await fs.mkdir(outDir, { recursive: true });
 if ((await fs.readdir(outDir)).length) throw new Error(`Frame directory is not empty: ${outDir}`);
 
 const browser = await chromium.launch({
-  channel: 'chrome',
+  ...(browserOptions ? { executablePath: browserOptions() } : { channel: 'chrome' }),
   args: ['--hide-scrollbars', '--force-color-profile=srgb', '--disable-lcd-text'],
 });
 const context = await browser.newContext({
