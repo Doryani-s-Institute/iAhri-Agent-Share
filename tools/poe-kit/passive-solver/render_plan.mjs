@@ -3,6 +3,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
+import { resolveBrowser } from "../../browser.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,6 +23,8 @@ function parseArgs(argv) {
     lang: "zh-poe2",
     noJewels: false,
     html: "",
+    chrome: undefined,
+    chromeProvided: false,
     solverDir: process.env.POE2_PASSIVE_SOLVER_DIR || DEFAULT_SOLVER_DIR,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -33,7 +36,13 @@ function parseArgs(argv) {
     else if (a === "--lang") opts.lang = argv[++i] || "zh-poe2";
     else if (a === "--no-jewels") opts.noJewels = true;
     else if (a === "--html") opts.html = argv[++i] || "";
-    else if (a === "--solver-dir") opts.solverDir = argv[++i] || opts.solverDir;
+    else if (a === "--chrome") {
+      opts.chromeProvided = true;
+      opts.chrome = i + 1 < argv.length ? argv[++i] : "";
+    } else if (a.startsWith("--chrome=")) {
+      opts.chromeProvided = true;
+      opts.chrome = a.slice("--chrome=".length);
+    } else if (a === "--solver-dir") opts.solverDir = argv[++i] || opts.solverDir;
   }
   return opts;
 }
@@ -111,12 +120,10 @@ async function main() {
     : findLatestHTML(opts.solverDir);
   const { poe2j2, socketCodes, allocatedCount } = normalizeCodeToPOE2J2(opts.code, opts.noJewels, opts.solverDir);
 
-  const executablePath = [
-    "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-    "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
-    "C:/Program Files/Google/Chrome/Application/chrome.exe",
-  ].find((p) => fs.existsSync(p));
-  if (!executablePath) throw new Error("No Edge/Chrome executable found for Playwright headless render");
+  if (opts.chromeProvided && !String(opts.chrome).trim()) {
+    throw new Error("Invalid --chrome browser path: value cannot be empty.");
+  }
+  const executablePath = resolveBrowser(opts.chrome);
 
   const browser = await chromium.launch({
     executablePath,

@@ -349,7 +349,8 @@ class TestNodeAndGoIsolation(SetupTestBase):
             os.chdir(orig_cwd)
 
         # Two targets -> each runs npm ci + node -e.
-        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(calls), 5)
+        self.assertEqual(calls[-1][0][-1], "--probe")
         npm_calls = [c for c in calls if len(c[0]) > 1 and str(c[0][1]).endswith("npm-cli.js")]
         node_calls = [c for c in calls if len(c[0]) > 1 and str(c[0][1]) == "-e"]
         self.assertEqual(len(npm_calls), 2)
@@ -387,6 +388,30 @@ class TestNodeAndGoIsolation(SetupTestBase):
             lower_keys = {k.lower() for k in env}
             self.assertNotIn("node_options", lower_keys)
             self.assertNotIn("node_path", lower_keys)
+
+    def test_browser_fallback(self):
+        with mock.patch.object(setup, "unpack") as unpack, mock.patch.object(setup.subprocess, "run") as run:
+            run.return_value = setup.subprocess.CompletedProcess([], 0)
+            setup.ensure_browser({})
+            unpack.assert_not_called()
+            run.return_value = setup.subprocess.CompletedProcess([], 1)
+            with self.assertRaises(setup.subprocess.CalledProcessError):
+                setup.ensure_browser({})
+            unpack.assert_not_called()
+            run.reset_mock()
+            run.side_effect = [setup.subprocess.CompletedProcess([], n) for n in (2, 0)]
+            setup.ensure_browser({})
+            unpack.assert_called_once_with("browser", setup.TOOLS / "runtime/browser", True)
+            self.assertEqual(run.call_count, 2)
+            self.assertTrue(run.call_args.kwargs["check"])
+
+    def test_browser_download_allowlist(self):
+        origin = "https://storage.googleapis.com/"
+        key = "chrome-for-testing-public/159.0.8154.6/win64/chrome-headless-shell-win64.zip"
+        self.assertEqual(fetch.validate_url(origin + key), origin + key)
+        for path in ("other-bucket/a.zip", key + "?extra=1", key.replace("win64/", "../")):
+            with self.assertRaises(fetch.UntrustedURLError):
+                fetch.validate_url(origin + path)
 
     def test_node_detects_playwright_version_drift(self) -> None:
         mod = self.tools / "card-renderer/node_modules/playwright-core/package.json"

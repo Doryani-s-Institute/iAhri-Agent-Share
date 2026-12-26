@@ -1,4 +1,8 @@
 {
+  "browser": [
+    "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.6/win64/chrome-headless-shell-win64.zip",
+    "5db6a6948e6d1299ea3bc87c420d467bf343feae186a316921c930ce02056af5"
+  ],
   "agent": [
     "https://github.com/iahriZ/craft-planner/releases/download/v0.60.0/craft-planner-agent-0.60.0-windows-amd64.zip",
     "7739b3dac0864dc8f81abd42de744495852e8e0a1f3e48dcc7c12b29aad32f87"

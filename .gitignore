@@ -173,3 +173,5 @@
 !/deploy/test_pob_path.py
 !/deploy/test_render_exit.ps1
 !/tools/poe-kit/passive-solver/verify_render.ps1
+!/deploy/test_browser.mjs
+!/tools/browser.mjs

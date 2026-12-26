@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright-core";
+import { resolveBrowser } from "../browser.mjs";
 import { buildDocument, TEMPLATES } from "./templates/index.mjs";
 
 const { values: opts } = parseArgs({
@@ -15,6 +16,7 @@ const { values: opts } = parseArgs({
     game: { type: "string", default: "poe2" },
     transparent: { type: "boolean", default: false },
     "html-out": { type: "string" },
+    chrome: { type: "string" },
     help: { type: "boolean", short: "h", default: false },
   },
 });
@@ -32,22 +34,9 @@ Options:
   --game <poe2|poe1>      Icon lookup game preference (default: poe2)
   --transparent           Export with transparent background
   --html-out <file>       Optional path to save generated HTML (single mode)
+  --chrome <path>         Explicit Chromium/Edge executable path
 `);
   process.exit(opts.help ? 0 : 1);
-}
-
-function findBrowserExecutable() {
-  const envPath = process.env.CARD_BROWSER_PATH;
-  if (envPath && fs.existsSync(envPath)) return envPath;
-  const candidates = [
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-  ];
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
-  }
-  return undefined;
 }
 
 const dataPath = path.resolve(opts.data);
@@ -58,10 +47,13 @@ const isBatch = Array.isArray(raw);
 const defaultScale = opts.template === "gear-small" || (!isBatch && jobs[0]?.template === "gear-small") ? 1.25 : 2;
 const scale = Math.max(1, Math.min(4, Number(opts.scale) || defaultScale));
 
-const executablePath = findBrowserExecutable();
+if (Object.hasOwn(opts, "chrome") && !String(opts.chrome).trim()) {
+  throw new Error("Invalid --chrome browser path: value cannot be empty.");
+}
+const executablePath = resolveBrowser(opts.chrome);
 const browser = await chromium.launch({
   headless: true,
-  ...(executablePath ? { executablePath } : {}),
+  executablePath,
 });
 
 try {
