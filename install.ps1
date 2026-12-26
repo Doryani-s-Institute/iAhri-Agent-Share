@@ -5,7 +5,7 @@ param(
   [string]$Wheelhouse, [string]$VideoWheelhouse, [string]$Foundry,
   [switch]$Offline, [switch]$Video, [switch]$EquipmentDesktop,
   [switch]$PassiveDesktop, [switch]$GitHubCLI, [switch]$MyGo, [switch]$Knowledge,
-  [switch]$Icons, [switch]$PassiveOnly, [switch]$PrepareOnly
+  [switch]$Wiki, [switch]$SkipStarter, [switch]$Icons, [switch]$PassiveOnly, [switch]$PrepareOnly
 )
 $ErrorActionPreference = 'Stop'
 if (!$env:windir -or !$env:PROCESSOR_ARCHITECTURE.StartsWith('AMD64')) { throw 'Windows x64 required' }
@@ -34,7 +34,7 @@ if (!(Test-Path -LiteralPath $python)) {
 }
 if ($PrepareOnly) { return }
 $opts = @('--cache',$Cache)
-foreach ($item in 'Offline','Video','EquipmentDesktop','PassiveDesktop','GitHubCLI','MyGo','Knowledge','Icons','PassiveOnly') {
+foreach ($item in 'Offline','Video','EquipmentDesktop','PassiveDesktop','GitHubCLI','MyGo','Knowledge','Wiki','SkipStarter','Icons','PassiveOnly') {
     if ((Get-Variable -Name $item).Value) { $opts += "--$item" }
 }
 foreach ($item in 'Wheelhouse','VideoWheelhouse','Foundry') {

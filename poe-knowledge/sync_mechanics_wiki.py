@@ -19,6 +19,54 @@ from sync_storage import write_atomically
 
 KNOWLEDGE = Path(__file__).resolve().parent
 HOSTS = {"poe1": "www.poewiki.net", "poe2": "www.poe2wiki.net"}
+STARTER_TOPICS = {
+    "mechanics": ("Damage", "Armour", "Skill gem"),
+    "crafting": ("Chaos Orb", "Essence"),
+}
+
+
+def select_starter_topics(section, game_topics):
+    if section not in STARTER_TOPICS:
+        raise ValueError(f"Unsupported starter section: {section}")
+    wanted = STARTER_TOPICS[section]
+    wanted_set = set(wanted)
+    selected = {}
+    found = set()
+    for category, titles in game_topics.items():
+        matched = []
+        for title in titles:
+            if title in wanted_set and title not in found:
+                matched.append(title)
+                found.add(title)
+        if matched:
+            selected[category] = matched
+    missing = [topic for topic in wanted if topic not in found]
+    if missing:
+        raise ValueError(f"Unregistered starter topics for {section}: {', '.join(missing)}")
+    return selected
+
+
+def _is_valid_local_article(root, entry):
+    if not isinstance(entry, dict) or entry.get("stale"):
+        return False
+    relative = entry.get("path")
+    expected_hash = entry.get("sha256")
+    if not isinstance(relative, str) or not relative.strip():
+        return False
+    if not isinstance(expected_hash, str) or not expected_hash.strip():
+        return False
+    path = root / relative
+    try:
+        resolved_root = root.resolve()
+        resolved_path = path.resolve()
+        if not resolved_path.is_relative_to(resolved_root) or not resolved_path.is_file():
+            return False
+        content = resolved_path.read_bytes()
+    except OSError:
+        return False
+    if not content.strip():
+        return False
+    return sha256(content).hexdigest() == expected_hash
 
 
 def api(session, host, **params):
@@ -43,48 +91,88 @@ def session_for_wiki():
     return session
 
 
-def download_game(game, topics, root):
+def download_game(game, topics, root, *, starter=False):
     host = HOSTS[game]
+    expected_title = "Path of Exile Wiki" if game == "poe1" else "Path of Exile 2 Wiki"
+    index = root / game / "wiki-index.json"
+    previous = json.loads(index.read_text(encoding="utf-8")) if index.is_file() else {}
+    if not isinstance(previous, dict):
+        raise ValueError(f"Invalid wiki index format for {game}")
+    previous_list = previous.get("articles", [])
+    if not isinstance(previous_list, list):
+        raise ValueError(f"Invalid articles list in wiki index for {game}")
+    previous_articles = {
+        row["topic"]: row for row in previous_list
+        if isinstance(row, dict) and isinstance(row.get("topic"), str)
+    }
+    previous_unavailable_list = previous.get("unavailable", [])
+    if not isinstance(previous_unavailable_list, list):
+        previous_unavailable_list = []
+    previous_unavailable_topics = {
+        row["topic"] for row in previous_unavailable_list
+        if isinstance(row, dict) and isinstance(row.get("topic"), str)
+    }
+
+    if starter:
+        fetch_topics = {}
+        for category, titles in topics.items():
+            needed = [
+                topic for topic in titles
+                if topic in previous_unavailable_topics
+                or not _is_valid_local_article(root, previous_articles.get(topic))
+            ]
+            if needed:
+                fetch_topics[category] = needed
+        if not fetch_topics:
+            total = sum(len(titles) for titles in topics.values())
+            print(f"{game} starter: all {total} topics valid locally, skipped network", flush=True)
+            return {
+                **previous,
+                "game": previous.get("game", game),
+                "site": previous.get("site", expected_title),
+                "articles": list(previous_list),
+                "unavailable": list(previous_unavailable_list),
+            }
+    else:
+        fetch_topics = topics
+
     wiki = session_for_wiki()
     info = api(wiki, host, action="query", meta="siteinfo", siprop="general|rightsinfo")["query"]
-    expected_title = "Path of Exile Wiki" if game == "poe1" else "Path of Exile 2 Wiki"
     if info["general"]["sitename"] != expected_title:
         raise ValueError(f"Unexpected wiki identity for {game}")
     license_url = info["rightsinfo"]["url"]
-    index = root / game / "wiki-index.json"
-    previous = json.loads(index.read_text(encoding="utf-8")) if index.is_file() else {}
-    previous_articles = {row["topic"]: row for row in previous.get("articles", [])}
     today = datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
-    result = {
-        "game": game,
-        "site": expected_title,
-        "license": license_url,
-        "retrieved": previous.get("retrieved"),
-        "attempted": today,
-        "patch": None,
-        "articles": [],
-        "unavailable": [],
-    }
+    run_articles = []
+    fetched_articles = {}
+    run_unavailable = []
     pending = {}
 
     def retain(topic, category, reason):
         failure = {"topic": topic, "category": category, "reason": reason}
-        result["unavailable"].append(failure)
+        run_unavailable.append(failure)
         old = previous_articles.get(topic)
         if old is None:
             return
+        old_path = old.get("path")
+        old_hash = old.get("sha256")
+        if not isinstance(old_path, str) or not isinstance(old_hash, str):
+            return
         try:
-            content = (root / old["path"]).read_bytes()
+            content = (root / old_path).read_bytes()
         except OSError:
             return
-        if sha256(content).hexdigest() == old["sha256"]:
-            result["articles"].append({
+        if sha256(content).hexdigest() == old_hash:
+            retained = {
                 **old, "category": category, "stale": True,
                 "retrieved": old.get("retrieved", previous.get("retrieved")),
-            })
+            }
+            if starter:
+                fetched_articles[topic] = retained
+            else:
+                run_articles.append(retained)
             failure["retained"] = True
 
-    for category, titles in topics.items():
+    for category, titles in fetch_topics.items():
         try:
             query = api(wiki, host, action="query", prop="revisions", rvprop="ids|timestamp|content",
                         rvslots="main", redirects=1, titles="|".join(titles))
@@ -130,22 +218,88 @@ def download_game(game, topics, root):
                     article = revision["slots"]["main"]["content"].strip()
                     if len(article) < 80:
                         raise ValueError("article text is empty or too short")
-                    content = (header + raw + patch_note + article + "\n").encode()
+                    content = (header + raw + patch_note + article + "\n").encode("utf-8")
                     article_format = "wikitext"
                     if content != existing:
                         pending[path] = (content, existing)
             except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
                 retain(topic, category, str(error))
                 continue
-            result["articles"].append({
+            article_row = {
                 "id": slug, "category": category, "topic": topic, "title": title, "path": relative,
                 "source": source, "history": history, "revision": revision_id, "format": article_format,
                 "revision_timestamp": revision["timestamp"], "sha256": sha256(content).hexdigest(),
                 "retrieved": today,
-            })
-        print(f"{game} {category}: {len(result['articles'])} available so far", flush=True)
-    if not result["unavailable"]:
-        result["retrieved"] = today
+            }
+            if starter:
+                fetched_articles[topic] = article_row
+            else:
+                run_articles.append(article_row)
+        available_count = len(fetched_articles) if starter else len(run_articles)
+        print(f"{game} {category}: {available_count} available so far", flush=True)
+
+    if starter:
+        attempted_topics = {topic for titles in fetch_topics.values() for topic in titles}
+        requested_topics = {topic for titles in topics.values() for topic in titles}
+        merged_articles = []
+        seen_topics = set()
+        for row in previous_list:
+            topic = row.get("topic") if isinstance(row, dict) else None
+            if topic in attempted_topics:
+                if topic in fetched_articles:
+                    merged_articles.append(fetched_articles[topic])
+                    seen_topics.add(topic)
+            else:
+                merged_articles.append(row)
+                if topic is not None:
+                    seen_topics.add(topic)
+        for topic, row in fetched_articles.items():
+            if topic not in seen_topics:
+                merged_articles.append(row)
+                seen_topics.add(topic)
+        merged_unavailable = [
+            row for row in previous_unavailable_list
+            if not (isinstance(row, dict) and row.get("topic") in requested_topics)
+        ] + run_unavailable
+        result = {
+            **previous,
+            "game": game,
+            "site": expected_title,
+            "license": license_url,
+            "retrieved": previous.get("retrieved"),
+            "attempted": today,
+            "patch": previous.get("patch"),
+            "articles": merged_articles,
+            "unavailable": merged_unavailable,
+        }
+        if not merged_unavailable and result["retrieved"] is None:
+            result["retrieved"] = today
+        if run_unavailable:
+            total_starter = len(requested_topics)
+            ok_count = total_starter - len(run_unavailable)
+            details = ", ".join(
+                f"{row['topic']} ({row['reason']}{', retained old' if row.get('retained') else ''})"
+                for row in run_unavailable
+            )
+            print(
+                f"{game} starter partial failure ({ok_count}/{total_starter} ready, "
+                f"{len(run_unavailable)} failed): {details}",
+                flush=True,
+            )
+    else:
+        result = {
+            "game": game,
+            "site": expected_title,
+            "license": license_url,
+            "retrieved": previous.get("retrieved"),
+            "attempted": today,
+            "patch": None,
+            "articles": run_articles,
+            "unavailable": run_unavailable,
+        }
+        if not result["unavailable"]:
+            result["retrieved"] = today
+
     content = (json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     written = []
     try:
@@ -164,24 +318,41 @@ def download_game(game, topics, root):
     return result
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", nargs="?", choices=HOSTS)
     parser.add_argument("--section", choices=("mechanics", "crafting"), default="mechanics")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--starter",
+        action="store_true",
+        help="Download only missing or invalid starter topics while preserving existing index entries.",
+    )
+    args = parser.parse_args(argv)
     root = KNOWLEDGE / args.section
     topics = json.loads((root / "wiki-topics.json").read_text(encoding="utf-8"))
     games = [args.game] if args.game else list(HOSTS)
 
     def sync(game):
         try:
+            if args.starter:
+                game_topics = select_starter_topics(args.section, topics[game])
+                requested = {topic for titles in game_topics.values() for topic in titles}
+                result = download_game(game, game_topics, root, starter=True)
+                return any(
+                    isinstance(row, dict) and row.get("topic") in requested
+                    for row in result.get("unavailable", [])
+                )
             return bool(download_game(game, topics[game], root)["unavailable"])
         except (OSError, requests.RequestException, ValueError, KeyError) as error:
-            print(f"{game} refresh failed, previous index retained: {error}", flush=True)
+            label = f"{game} starter" if args.starter else game
+            print(f"{label} refresh failed, previous index retained: {error}", flush=True)
             return True
 
     with ThreadPoolExecutor(max_workers=len(games)) as pool:
         results = list(pool.map(sync, games))
+    if args.starter and any(results):
+        failed_games = [game for game, failed in zip(games, results) if failed]
+        print(f"starter sync partial failure: {', '.join(failed_games)}", flush=True)
     return int(any(results))
 
 

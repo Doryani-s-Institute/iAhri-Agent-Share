@@ -579,12 +579,47 @@
   }
 
   .center-input-bar {
-    padding: 10px 14px 12px;
+    padding: 10px 14px 10px;
     border-top: 1px solid var(--border);
     background: var(--bg-surface);
     display: flex;
-    gap: 8px;
+    flex-direction: column;
+    gap: 6px;
     flex-shrink: 0;
+  }
+  .center-input-row {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+  }
+  .search-hint {
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--text-dim);
+    padding: 0 2px;
+  }
+  .state-notice {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--text-muted);
+  }
+  .state-notice.is-warn {
+    background: var(--bronze-soft);
+    border-color: var(--bronze-border);
+    color: var(--text);
+  }
+  .state-notice.is-error {
+    background: rgba(201, 93, 99, 0.08);
+    border-color: rgba(201, 93, 99, 0.35);
+    color: #E08288;
+  }
+  .empty-hero .state-notice {
+    margin: 0 auto 16px;
+    text-align: left;
   }
   .query-input {
     flex: 1;
@@ -801,12 +836,27 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 2px 8px;
+    padding: 2px 9px;
     border-radius: 99px;
     background: rgba(120, 184, 134, 0.12);
     border: 1px solid rgba(120, 184, 134, 0.35);
     color: var(--ok);
-    font-family: var(--font-mono);
+    font-size: 11.5px;
+  }
+  .cache-pill.is-fetched {
+    background: var(--skill-bg);
+    border-color: var(--skill-border);
+    color: var(--skill);
+  }
+  .cache-pill.is-fallback {
+    background: var(--bronze-soft);
+    border-color: var(--bronze-border);
+    color: var(--bronze);
+  }
+  .cache-pill.is-offline {
+    background: var(--bg-elevated);
+    border-color: var(--border);
+    color: var(--text-muted);
   }
   .btn-refresh {
     padding: 2px 8px;
@@ -985,6 +1035,7 @@
     .empty-hero h2 { font-size: 17px; }
     .user-bubble { max-width: 92%; }
     .center-input-bar { padding: 8px 10px max(10px, env(safe-area-inset-bottom)); }
+    .search-hint { font-size: 11px; line-height: 1.4; }
     .query-input, .atlas-filter-input, .field-inp { font-size: 16px; }
     .btn-send { padding: 0 14px; min-height: 38px; }
     .atlas-top { min-height: 44px; padding: 4px 10px; }
@@ -1065,8 +1116,11 @@
     <div class="center-body" id="centerBody"></div>
 
     <div class="center-input-bar">
-      <input class="query-input" id="queryInput" onkeydown="if(event.key==='Enter') runSearch()" />
-      <button type="button" class="btn-send" id="uiBtnSend" onclick="runSearch()">檢索</button>
+      <div class="center-input-row">
+        <input class="query-input" id="queryInput" onkeydown="if(event.key==='Enter') runSearch()" />
+        <button type="button" class="btn-send" id="uiBtnSend" onclick="runSearch()">檢索</button>
+      </div>
+      <div class="search-hint" id="uiSearchHint">搜尋使用本機索引，可自動開啟首筆結果。開啟條目時會嘗試聯網補齊缺少的三語詳情，成功後存至本機供下次使用。缺少的類別需另行同步。</div>
     </div>
   </main>
 
@@ -1112,12 +1166,24 @@
 </div>
 
 <script>
+function fmtVer(label, v) {
+  return v ? `${label} · ${v}` : label;
+}
+
 const I18N = {
   tw: {
     brand: "PoE2 三語聯動台", newBtn: "+ 新建聯查", histLabel: "檢索歷史", presetLabel: "快捷機制詞",
     noHist: "尚無檢索記錄", backPortal: "← 返回資料總覽", defaultTitle: "PoE2 關鍵詞全庫聯動檢索",
     strictOn: "精選機制", strictOff: "寬鬆全詞", supportsBtn: "含輔助", clearBtn: "清空", sendBtn: "檢索",
     placeholder: "輸入關鍵詞或構築需求（支援繁/簡/英，Enter 檢索）…",
+    searchHint: "搜尋使用本機索引，可自動開啟首筆結果。開啟條目時會嘗試聯網補齊缺少的三語詳情，成功後存至本機供下次使用。缺少的類別需另行同步。",
+    unsyncedBadge: "未同步",
+    dbEmptyStat: "本機索引未同步（空庫）",
+    statusError: "無法取得本機索引狀態",
+    emptyDbNotice: "本機索引尚未同步（空庫）。列表檢索僅查本機索引，未收錄條目不會自動入庫，請先同步所需類別後再檢索。",
+    categoryEmptyNotice: "目前分類本機尚無索引條目。列表檢索僅查本機索引，未下載的類別需另行同步，不會自動聯網入庫。",
+    noMatchSearch: "本機索引中無符合條目。列表檢索僅查本機已有索引，未收錄條目不會自動入庫，未下載的類別需另行同步。",
+    noMatchList: "本機索引中無符合條目。列表檢索僅查本機已有索引，未收錄條目或未下載類別不會自動入庫。",
     atlasTag: "PoE2 三語圖鑑",
     tabs: { unique: "暗金", skill: "技能", support: "輔助", passive: "天賦", ascendancy: "昇華", mods: "詞綴" },
     presets: ["魔力", "能量護盾", "護甲", "生命", "暴擊", "荊棘", "閃電", "召喚物", "精魂", "格擋"],
@@ -1137,10 +1203,16 @@ const I18N = {
     cultTitle: "瓦爾栽培 / Cultivated 變體詞池", qualPrefix: "品質額外效果：",
     recTitle: "Recommended Support Gems 推薦輔助寶石",
     relTitle: "與此條目強聯動（二跳圖譜）", relU: "關聯暗金：", relS: "關聯技能：", relP: "關聯天賦：",
-    cacheArchived: v => `剛聯網校驗並歸檔 · ${v}`, cacheLocal: v => `本地已歸檔 · ${v}`,
+    cacheArchived: v => fmtVer("已聯網補齊並保存到本機", v),
+    cacheLocal: v => fmtVer("已從本機快取讀取", v),
+    cacheFallback: v => fmtVer("聯網補齊失敗，已回退本機資料", v),
+    cacheOffline: v => fmtVer("離線模式，已讀取本機資料", v),
+    cacheUnknown: v => fmtVer("已讀取本機資料", v),
+    detailError: "無法載入條目詳情，請稍後重試或確認本機服務已啟動。",
     filterPlaceholder: "篩選本分類（繁/簡/英）…", onlyCultBtn: "僅看瓦爾栽培", resetFilter: "重置篩選",
     totalCount: n => `共 ${n} 條`, noMatch: "無符合條件的條目",
-    spiritTag: "精魂寶石", modsEmpty: "請先在中間輸入關鍵詞檢索，這裡將列出對應裝備詞綴。",
+    spiritTag: "精魂寶石", modsEmpty: "請先在中間輸入關鍵詞檢索，這裡將列出本機索引中對應的裝備詞綴。",
+    modsNoMatch: "本機索引中無對應裝備詞綴（未收錄或未下載類別不會自動入庫）。",
     modsHeader: (q, n) => `與「${q}」相關的本地詞綴（共 ${n} 條）`,
     traceDetail: (terms, strict) => `檢索模式：${strict ? "精選硬門檻（已濾除常規偷取/再生/白值雜魚）" : "寬鬆全詞匹配"}<br/>擴展檢索詞：${terms}`,
     dbStats: (d, c, st, pt) => `底座 ${d.db_version} · 暗金 ${c.unique||0}（栽培 ${d.cultivated_unique_count||0}）<br/>技能 ${st} · 輔助 ${c.support||0} · 天賦 ${pt}`,
@@ -1152,6 +1224,14 @@ const I18N = {
     noHist: "暂无检索记录", backPortal: "← 返回资料总览", defaultTitle: "PoE2 关键词全库联动检索",
     strictOn: "精选机制", strictOff: "宽松全词", supportsBtn: "含辅助", clearBtn: "清空", sendBtn: "检索",
     placeholder: "输入关键词或构筑需求（支持繁/简/英，Enter 检索）…",
+    searchHint: "搜索使用本机索引，可自动打开首条结果。打开条目时会尝试联网补齐缺少的三语详情，成功后存到本机供下次使用。缺少的类别需另行同步。",
+    unsyncedBadge: "未同步",
+    dbEmptyStat: "本机索引未同步（空库）",
+    statusError: "无法获取本机索引状态",
+    emptyDbNotice: "本机索引尚未同步（空库）。列表检索仅查本机索引，未收录条目不会自动入库，请先同步所需类别后再检索。",
+    categoryEmptyNotice: "当前分类本机尚无索引条目。列表检索仅查本机索引，未下载的类别需另行同步，不会自动联网入库。",
+    noMatchSearch: "本机索引中无符合条目。列表检索仅查本机已有索引，未收录条目不会自动入库，未下载的类别需另行同步。",
+    noMatchList: "本机索引中无符合条目。列表检索仅查本机已有索引，未收录条目或未下载类别不会自动入库。",
     atlasTag: "PoE2 三语图鉴",
     tabs: { unique: "暗金", skill: "技能", support: "辅助", passive: "天赋", ascendancy: "升华", mods: "词缀" },
     presets: ["魔力", "能量护盾", "护甲", "生命", "暴击", "荆棘", "闪电", "召唤物", "精魂", "格挡"],
@@ -1171,10 +1251,16 @@ const I18N = {
     cultTitle: "瓦尔栽培 / Cultivated 变体词池", qualPrefix: "品质额外效果：",
     recTitle: "Recommended Support Gems 推荐辅助宝石",
     relTitle: "与此条目强联动（二跳图谱）", relU: "关联暗金：", relS: "关联技能：", relP: "关联天赋：",
-    cacheArchived: v => `刚联网校验并归档 · ${v}`, cacheLocal: v => `本地已归档 · ${v}`,
+    cacheArchived: v => fmtVer("已联网补齐并保存到本机", v),
+    cacheLocal: v => fmtVer("已从本机缓存读取", v),
+    cacheFallback: v => fmtVer("联网补齐失败，已回退本机数据", v),
+    cacheOffline: v => fmtVer("离线模式，已读取本机数据", v),
+    cacheUnknown: v => fmtVer("已读取本机数据", v),
+    detailError: "无法加载条目详情，请稍后重试或确认本机服务已启动。",
     filterPlaceholder: "筛选本分类（繁/简/英）…", onlyCultBtn: "仅看瓦尔栽培", resetFilter: "重置筛选",
     totalCount: n => `共 ${n} 条`, noMatch: "无符合条件的条目",
-    spiritTag: "精魂宝石", modsEmpty: "请先在中间输入关键词检索，这里将列出对应装备词缀。",
+    spiritTag: "精魂宝石", modsEmpty: "请先在中间输入关键词检索，这里将列出本机索引中对应的装备词缀。",
+    modsNoMatch: "本机索引中无对应装备词缀（未收录或未下载类别不会自动入库）。",
     modsHeader: (q, n) => `与「${q}」相关的本地词缀（共 ${n} 条）`,
     traceDetail: (terms, strict) => `检索模式：${strict ? "精选硬门槛（已滤除常规偷取/再生/白值杂鱼）" : "宽松全词匹配"}<br/>扩展检索词：${terms}`,
     dbStats: (d, c, st, pt) => `底座 ${d.db_version} · 暗金 ${c.unique||0}（栽培 ${d.cultivated_unique_count||0}）<br/>技能 ${st} · 辅助 ${c.support||0} · 天赋 ${pt}`,
@@ -1186,6 +1272,14 @@ const I18N = {
     noHist: "No history yet", backPortal: "← Back to Portal", defaultTitle: "PoE2 Trilingual Synergy Search",
     strictOn: "Strict Mech", strictOff: "Broad Match", supportsBtn: "Supports", clearBtn: "Clear", sendBtn: "Search",
     placeholder: "Enter mechanic or build goal (EN/ZH, Enter to search)…",
+    searchHint: "Search uses the local index and may open the first match. Opening an entry fetches missing trilingual details online and saves them locally for reuse. Sync missing categories separately.",
+    unsyncedBadge: "Unsynced",
+    dbEmptyStat: "Local index not synced (empty)",
+    statusError: "Unable to load local index status",
+    emptyDbNotice: "Local index is not synced yet. Search uses the local index only and will not auto-archive unindexed items. Sync the needed categories first.",
+    categoryEmptyNotice: "No locally indexed entries in this category. Search uses the local index only; unsynced categories require separate sync and are not fetched automatically.",
+    noMatchSearch: "No matching entries in the local index. Search only queries locally indexed data; unindexed items are not auto-archived and unsynced categories require separate sync.",
+    noMatchList: "No matching entries in the local index. Unindexed items or unsynced categories are not fetched automatically.",
     atlasTag: "PoE2 Atlas",
     tabs: { unique: "Uniques", skill: "Skills", support: "Supports", passive: "Passives", ascendancy: "Ascendancy", mods: "Mods" },
     presets: ["Mana", "Energy Shield", "Armour", "Life", "Critical", "Thorns", "Lightning", "Minion", "Spirit", "Block"],
@@ -1205,10 +1299,16 @@ const I18N = {
     cultTitle: "Vaal Cultivated Variant Pool", qualPrefix: "Quality Bonus: ",
     recTitle: "Recommended Support Gems",
     relTitle: "2-Hop Related Synergies", relU: "Uniques:", relS: "Skills:", relP: "Passives:",
-    cacheArchived: v => `Fetched & Archived · ${v}`, cacheLocal: v => `Local Cache · ${v}`,
+    cacheArchived: v => fmtVer("Fetched & saved locally", v),
+    cacheLocal: v => fmtVer("Loaded from local cache", v),
+    cacheFallback: v => fmtVer("Online fetch failed · local fallback", v),
+    cacheOffline: v => fmtVer("Offline · loaded from local cache", v),
+    cacheUnknown: v => fmtVer("Loaded from local data", v),
+    detailError: "Unable to load entry details. Please check that the local service is running and try again.",
     filterPlaceholder: "Filter category (EN/ZH)…", onlyCultBtn: "Cultivated Only", resetFilter: "Reset",
     totalCount: n => `${n} items`, noMatch: "No matching items",
-    spiritTag: "Spirit Gem", modsEmpty: "Run a search in the center pane to view related item mods.",
+    spiritTag: "Spirit Gem", modsEmpty: "Run a search in the center pane to view matching item mods from the local index.",
+    modsNoMatch: "No matching item mods in the local index (unindexed or unsynced categories are not fetched automatically).",
     modsHeader: (q, n) => `Local mods related to "${q}" (${n})`,
     traceDetail: (terms, strict) => `Mode: ${strict ? "Strict Mechanism Gate" : "Broad Match"}<br/>Expanded: ${terms}`,
     dbStats: (d, c, st, pt) => `Base ${d.db_version} · Uniques ${c.unique||0} (Cult ${d.cultivated_unique_count||0})<br/>Skills ${st} · Supports ${c.support||0} · Passives ${pt}`,
@@ -1308,9 +1408,12 @@ async function fetchJsonSafe(url) {
   const text = await res.text();
   let data = null;
   try { data = JSON.parse(text); } catch (_) {}
+  if (data && data.status === "NEEDS_SYNC") return data;
   if (!res.ok || !data) {
     if (res.status === 404) {
-      throw new Error("本地 8765 端口为旧版服务，请双击「启动三语联动工作台.cmd」自动重启。");
+      const err = new Error("本地 8765 端口为旧版服务，请双击「启动三语联动工作台.cmd」自动重启。");
+      err.isOldServer = true;
+      throw err;
     }
     throw new Error((data && data.error) || `HTTP ${res.status}`);
   }
@@ -1341,6 +1444,8 @@ function applyStaticI18n() {
   const closeBtn = document.getElementById("btnDrawerClose");
   if (closeBtn) closeBtn.setAttribute("aria-label", t.closeLabel);
   document.getElementById("queryInput").placeholder = t.placeholder;
+  const searchHintEl = document.getElementById("uiSearchHint");
+  if (searchHintEl) searchHintEl.textContent = t.searchHint;
   document.getElementById("btnSupports").textContent = t.supportsBtn;
   const btnStrict = document.getElementById("btnStrict");
   btnStrict.textContent = STATE.strict ? t.strictOn : t.strictOff;
@@ -1357,7 +1462,10 @@ function applyStaticI18n() {
   document.getElementById("presetWrap").innerHTML = t.presets
     .map(p => `<button type="button" class="preset-btn" onclick="runSearch(${jsStr(p)})">${esc(p)}</button>`).join("");
   renderHistory();
-  if (STATE.statusData) renderDbStats(STATE.statusData);
+  if (STATE.statusData) {
+    renderStatusBadge(STATE.statusData);
+    renderDbStats(STATE.statusData);
+  }
 }
 
 function setLang(lang) {
@@ -1452,12 +1560,44 @@ function toggleSupports() {
   if (STATE.currentQuery) runSearch(STATE.currentQuery, { skipHistory: true, keepDetail: true });
 }
 
+function isDbEmpty(d) {
+  if (!d) return false;
+  if (d.status === "NEEDS_SYNC" || d.ready === false) return true;
+  const c = d.counts || {};
+  const total = Object.values(c).reduce((acc, v) => acc + (Number(v) || 0), 0);
+  return total === 0;
+}
+
+function getCacheStatusMeta(item) {
+  const t = T();
+  const raw = String((item && item.cache_status) || "").trim();
+  const ver = (item && (item.active_version || item.patch_version)) || "";
+  const localVer = (item && (item.patch_version || item.active_version)) || "";
+  if (raw === "fetched_and_archived") {
+    return { cls: "is-fetched", text: t.cacheArchived(ver) };
+  }
+  if (raw === "local_hit") {
+    return { cls: "is-local", text: t.cacheLocal(localVer) };
+  }
+  if (item.offline_mode || raw === "offline" || raw.startsWith("offline:") || raw.startsWith("offline_")) {
+    return { cls: "is-offline", text: t.cacheOffline(localVer) };
+  }
+  if (raw.startsWith("local_fallback")) {
+    return { cls: "is-fallback", text: t.cacheFallback(localVer) };
+  }
+  return { cls: "is-local", text: t.cacheUnknown(localVer) };
+}
+
 function renderEmptyHero() {
   const t = T();
+  const emptyWarn = isDbEmpty(STATE.statusData)
+    ? `<div class="state-notice is-warn">${esc(t.emptyDbNotice)}</div>`
+    : "";
   document.getElementById("centerBody").innerHTML = `
     <div class="empty-hero">
       <h2>${esc(t.heroTitle)}</h2>
       <p>${esc(t.heroDesc)}</p>
+      ${emptyWarn}
       <div class="preset-wrap" style="justify-content:center;">
         ${t.heroExamples.map(([lbl, q]) => `<button type="button" class="preset-btn" onclick="runSearch(${jsStr(q)})">${esc(lbl)}</button>`).join("")}
       </div>
@@ -1504,7 +1644,16 @@ function renderHistory() {
   `).join("");
 }
 
+function renderStatusBadge(d) {
+  const ver = (d && d.active_version) || "—";
+  document.getElementById("verPill").textContent = isDbEmpty(d) ? `${ver} · ${T().unsyncedBadge}` : ver;
+}
+
 function renderDbStats(d) {
+  if (isDbEmpty(d)) {
+    document.getElementById("dbStats").textContent = T().dbEmptyStat;
+    return;
+  }
   const c = d.counts || {};
   const st = (c.skill || 0) + (c.spirit || 0);
   const pt = (c.keystone || 0) + (c.notable || 0) + (c.ascendancy || 0);
@@ -1516,10 +1665,11 @@ async function loadStatus() {
     const d = await fetchJsonSafe("/api/kb/status");
     if (!d.ok && d.status !== "NEEDS_SYNC") return;
     STATE.statusData = d;
-    document.getElementById("verPill").textContent = (d.active_version || "—") + (d.ready ? "" : " · NEEDS_SYNC");
+    renderStatusBadge(d);
     renderDbStats(d);
+    if (!STATE.currentQuery) renderEmptyHero();
   } catch (e) {
-    document.getElementById("dbStats").textContent = e.message;
+    document.getElementById("dbStats").textContent = (e && e.isOldServer) ? e.message : T().statusError;
   }
 }
 
@@ -1565,6 +1715,10 @@ async function runSearch(inputQ, opts = {}) {
   try {
     const url = `/api/kb/search?q=${encodeURIComponent(q)}&lang=${STATE.lang}&supports=${STATE.includeSupports ? 1 : 0}&strict=${STATE.strict ? 1 : 0}`;
     const data = await fetchJsonSafe(url);
+    if (data.status === "NEEDS_SYNC") {
+      body.innerHTML = `<div class="user-bubble-row"><div class="user-bubble">${esc(q)}</div></div><div class="state-notice is-warn">${esc(T().emptyDbNotice)}</div>`;
+      return;
+    }
     if (!data.ok) throw new Error(data.error || "Search failed");
     STATE.lastResult = data;
     STATE.lastResultMode = "search";
@@ -1669,7 +1823,8 @@ function renderSearchResult(data, keepDetail = false) {
     }
     html += `</div>`;
   } else {
-    html += `<div class="summary-card" style="color:var(--text-muted);">${esc(t.noMatch)}</div>`;
+    const noResMsg = isDbEmpty(STATE.statusData) ? t.emptyDbNotice : t.noMatchSearch;
+    html += `<div class="state-notice${isDbEmpty(STATE.statusData) ? " is-warn" : ""}" style="margin-top:10px;">${esc(noResMsg)}</div>`;
   }
 
   document.getElementById("centerBody").innerHTML = html;
@@ -1742,20 +1897,23 @@ async function openDetail(etype, slug, forceRefresh = false, opts = {}) {
   try {
     const url = `/api/kb/detail?type=${encodeURIComponent(etype)}&slug=${encodeURIComponent(slug)}&lang=${STATE.lang}&refresh=${forceRefresh ? 1 : 0}`;
     const data = await fetchJsonSafe(url);
-    if (!data.ok) throw new Error(data.error || "Detail failed");
+    if (data.status === "NEEDS_SYNC") {
+      body.innerHTML = `<div class="state-notice is-warn">${esc(T().emptyDbNotice)}</div>`;
+      return;
+    }
+    if (!data.ok) throw new Error("detail_failed");
     renderDetailCard(data.item);
     loadStatus();
   } catch (err) {
-    body.innerHTML = `<div style="color:var(--danger);padding:20px;">${esc(err.message)}</div>`;
+    const msg = (err && err.isOldServer) ? err.message : T().detailError;
+    body.innerHTML = `<div class="state-notice is-error">${esc(msg)}</div>`;
   }
 }
 
 function renderDetailCard(item) {
   const t = T();
   const d = item.detail || {};
-  const cacheText = item.cache_status === "fetched_and_archived"
-    ? t.cacheArchived(item.active_version)
-    : (item.cache_status === "local_hit" ? t.cacheLocal(item.patch_version) : item.cache_status);
+  const cacheMeta = getCacheStatusMeta(item);
 
   const props = (d.properties || []).slice(0, 6);
   const reqText = d.requirements || item.req || "";
@@ -1778,7 +1936,7 @@ function renderDetailCard(item) {
       <span style="font-size:11.5px;color:var(--text-dim);">${esc(t.detailSubHint)}</span>
     </div>
     <div class="cache-bar">
-      <span class="cache-pill">● ${esc(cacheText)}</span>
+      <span class="cache-pill ${cacheMeta.cls}">● ${esc(cacheMeta.text)}</span>
       <button type="button" class="btn-refresh" onclick="openDetail(${jsStr(item.entity_type)},${jsStr(item.slug)}, true)">${esc(t.refreshBtn)}</button>
     </div>
     <div class="detail-card">
@@ -1866,7 +2024,10 @@ async function loadAtlasList(tab) {
   if (tab === "mods") {
     const mods = (STATE.lastResult && STATE.lastResult.mods) || [];
     if (!mods.length) {
-      body.innerHTML = `<div style="color:var(--text-muted);padding:20px;">${esc(t.modsEmpty)}</div>`;
+      const modMsg = STATE.currentQuery
+        ? (isDbEmpty(STATE.statusData) ? t.emptyDbNotice : t.modsNoMatch)
+        : t.modsEmpty;
+      body.innerHTML = `<div class="state-notice">${esc(modMsg)}</div>`;
       return;
     }
     body.innerHTML = `<div style="font-size:12px;color:var(--text-dim);margin-bottom:10px;">${esc(t.modsHeader(STATE.currentQuery, mods.length))}</div>` +
@@ -1945,7 +2106,7 @@ async function fetchAtlasListItems(tab, q) {
     if (cnt) cnt.textContent = t.totalCount(data.total || 0);
     if (data.status === "NEEDS_SYNC") {
       if (facetsEl) facetsEl.textContent = "";
-      wrap.textContent = data.error;
+      wrap.innerHTML = `<div class="state-notice is-warn">${esc(t.emptyDbNotice)}</div>`;
       return;
     }
 
@@ -1966,7 +2127,11 @@ async function fetchAtlasListItems(tab, q) {
 
     const items = data.items || [];
     if (!items.length) {
-      wrap.innerHTML = `<div style="color:var(--text-dim);padding:14px;">${esc(t.noMatch)}</div>`;
+      const hasFilter = Boolean((q || "").trim() || STATE.selectedTags.length || STATE.onlyCultivated);
+      const emptyMsg = hasFilter
+        ? t.noMatchList
+        : (isDbEmpty(STATE.statusData) ? t.emptyDbNotice : t.categoryEmptyNotice);
+      wrap.innerHTML = `<div class="state-notice${!hasFilter ? " is-warn" : ""}">${esc(emptyMsg)}</div>`;
       return;
     }
     wrap.innerHTML = items.map(it => `
