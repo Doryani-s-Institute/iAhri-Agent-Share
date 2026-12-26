@@ -791,6 +791,8 @@ class TestMainCLIAndFlows(SetupTestBase):
                 ("sync_base.py", ("--support-details",)),
                 ("sync_base.py", ("--jewel-pools",)),
                 ("sync_base.py", ("--link-granted",)),
+                ("sync_mechanics_wiki.py", ("--section", "mechanics", "--starter")),
+                ("sync_mechanics_wiki.py", ("--section", "crafting", "--starter")),
                 ("build_portal.py", ()),
             ],
         )

@@ -4,6 +4,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import knowledge
 from fetch import extract_zip, fetch, publish_directory
 ROOT = HERE.parent
 LOCAL = ROOT / '.local'
@@ -210,7 +211,7 @@ def equipment():
 def main(argv=None):
     global opts
     p = argparse.ArgumentParser()
-    for key in ('Offline', 'Video', 'EquipmentDesktop', 'PassiveDesktop', 'GitHubCLI', 'MyGo', 'Knowledge', 'Icons', 'PassiveOnly'):
+    for key in ('Offline', 'Video', 'EquipmentDesktop', 'PassiveDesktop', 'GitHubCLI', 'MyGo', 'Knowledge', 'Wiki', 'SkipStarter', 'Icons', 'PassiveOnly'):
         p.add_argument('--' + key, action='store_true')
     for key in ('Wheelhouse', 'VideoWheelhouse', 'Foundry', 'cache'):
         p.add_argument('--' + key, type=Path, required=key == 'cache')
@@ -228,9 +229,9 @@ def main(argv=None):
         p.error(f'VideoWheelhouse directory not found: {opts.VideoWheelhouse}')
     if opts.Foundry is not None and not opts.Foundry.exists():
         p.error(f'Foundry path not found: {opts.Foundry}')
-    if opts.PassiveOnly and any((opts.Video, opts.EquipmentDesktop, opts.GitHubCLI, opts.MyGo, opts.Knowledge, opts.Icons, opts.Foundry)):
+    if opts.PassiveOnly and any((opts.Video, opts.EquipmentDesktop, opts.GitHubCLI, opts.MyGo, opts.Knowledge, opts.Wiki, opts.Icons, opts.Foundry)):
         p.error('Non-passive options cannot be combined with --PassiveOnly')
-    if opts.Offline and (opts.Icons or opts.Knowledge or opts.MyGo):
+    if opts.Offline and (opts.Icons or opts.Knowledge or opts.Wiki or opts.MyGo):
         p.error('Online sources requested in offline mode')
     if not opts.PassiveOnly and opts.Offline:
         if not PY.parent.parent.exists() and not opts.Wheelhouse:
@@ -266,21 +267,12 @@ def main(argv=None):
         if not dest.exists() and not dest.is_symlink():
             shutil.copyfile(seed, dest)
     kb('sync_pob_excerpts.py')
-    if opts.Icons:
-        kb('sync_icons.py')
-    if opts.Knowledge:
-        kb('sync_mods.py')
-        kb('kb/sync_base.py')
-        for mode in ('--skill-details', '--support-details', '--jewel-pools', '--link-granted'):
-            kb('kb/sync_base.py', mode)
-    else:
-        kb('kb/sync_base.py', '--refresh-local-only')
-    if opts.Foundry:
-        kb('kb/sync_extended.py', '--from-foundry', opts.Foundry)
+    failed = knowledge.install(kb, opts, KB)
     for name in ('tracks', 'pending'):
         (ROOT/'music-library'/name).mkdir(exist_ok=True, parents=True)
     if not (ROOT/'music-library/audition.html').exists():
         run(PY, '-B', '-E', '-s', '-X', 'utf8', ROOT/'music-library/manage.py', 'sync', env=py_env)
     kb('build_portal.py')
+    knowledge.report(KB, LOCAL, opts, failed)
     print('Ready. Merge .local/mcp.json into your own client and restart it. Run workflows/self-check.ps1 -Scope All.')
 if __name__=='__main__':main()

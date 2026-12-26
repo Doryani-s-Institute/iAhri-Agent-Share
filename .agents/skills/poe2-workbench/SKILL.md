@@ -45,6 +45,10 @@ Before solving or recommending any PoE2 passive tree / build optimization, execu
 | Internal tool jargon, conversation residue, PoB-sim written as "实测面板", mixed Traditional Chinese terminology drift, absolute overclaims, `DOC-02` / footer drift (`POE-20/22`) | `python tools/poe-kit/audit_guide.py <guide.md> [--strict]` | Lint Script + `self-check.ps1 -Scope Tools` |
 | Reading only partial skill tooltips (missing `Swarm's Advance` stacks, `Mana Remnants` 2s cooldown, `Cold Exposure` 1.0 Freeze req) or unfair cross-tier debuff baselines | Judgment call: read full `poe2db.tw/us/<Skill>` card & align curse/exposure/gem-level configs across compared tiers | Protocol (§2.5 #6) + `ISSUES.md` (`POE-21/22`) |
 
+## Starter data and on-demand storage
+
+Check .local/knowledge-status.json after deployment. Report actual coverage and missing sources before offering optional downloads. Local CLI search uses the index. The workbench may automatically open the first match. For a confirmed entity call detail and explain that missing trilingual details can be fetched and stored locally even when bulk downloads are declined. Report the actual cache status. Use detail --offline or POE_KB_OFFLINE=1 for local-only details. Missing categories and Wiki articles need separate sync.
+
 ## 3. Maintenance (Patch Upgrades)
 
 - **Trilingual KB (`poe-knowledge/kb`)**: Update `poe-knowledge/versions.json`, then run:

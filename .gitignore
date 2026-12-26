@@ -36,6 +36,7 @@
 !/deploy/fetch.py
 !/deploy/import_assets.py
 !/deploy/integration.py
+!/deploy/knowledge.py
 !/deploy/local_import.py
 !/deploy/pins.json
 !/deploy/probe_mcp.py
@@ -53,7 +54,11 @@
 !/deploy/test_extended.py
 !/deploy/test_fetch.py
 !/deploy/test_import_assets.py
+!/deploy/test_knowledge.py
 !/deploy/test_setup.py
+!/deploy/test_starter_detail.py
+!/deploy/test_starter_kb.py
+!/deploy/test_starter_wiki.py
 !/deploy/textures.json
 !/install.ps1
 !/music-library/README.md

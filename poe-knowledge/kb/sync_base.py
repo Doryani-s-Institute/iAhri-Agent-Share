@@ -10,10 +10,12 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import html as html_lib
+import inspect
 import json
 import re
 import sqlite3
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -66,13 +68,13 @@ def clean_html_text(fragment: str) -> str:
     return "\n".join(lines)
 
 
-def fetch_page(lang: str, page_slug: str, retries: int = 2) -> str:
+def fetch_page(lang: str, page_slug: str, retries: int = 2, timeout: float = 25.0) -> str:
     url = f"https://poe2db.tw/{lang}/{page_slug}"
     last_err: Exception | None = None
     for attempt in range(retries + 1):
         try:
             req = urllib.request.Request(url, headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=25) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.read().decode("utf-8", errors="replace")
         except Exception as exc:
             last_err = exc
@@ -838,6 +840,7 @@ def sync_all(selected_types: list[str] | None = None, version_override: str | No
         [
             ("patch_version", version),
             ("synced_at", now_iso),
+            ("sync_mode", "full" if is_full_sync else "partial"),
             ("counts_json", json.dumps(counts, ensure_ascii=False)),
             ("excluded_dnt_json", json.dumps(excluded_dnt, ensure_ascii=False)),
         ],
@@ -1415,8 +1418,738 @@ def sync_granted_skill_links(version_override: str | None = None, max_shared_hos
     return {"hosts_updated": updated, "linked_pairs": linked_pairs, "elapsed": round(elapsed, 2)}
 
 
+STARTER_PAGE_TIMEOUT = 15.0
+STARTER_PAGE_RETRIES = 1
+
+_ENTITY_COLUMNS = (
+    "entity_type",
+    "slug",
+    "sub_type",
+    "name_tw",
+    "name_cn",
+    "name_en",
+    "base_tw",
+    "base_cn",
+    "base_en",
+    "tags_tw",
+    "tags_cn",
+    "tags_en",
+    "req_tw",
+    "req_cn",
+    "req_en",
+    "mods_tw",
+    "mods_cn",
+    "mods_en",
+    "detail_json",
+    "icon_local",
+    "icon_url",
+    "source_url_tw",
+    "source_url_cn",
+    "source_url_en",
+    "patch_version",
+    "detail_fetched_at",
+    "updated_at",
+)
+
+
+class StarterSyncError(RuntimeError):
+    """Raised when --starter initialization cannot safely proceed or fails validation."""
+
+
+def _call_fetch_page(lang: str, page_slug: str, timeout: float, retries: int) -> str:
+    """Invoke fetch_page with starter timeout/retry limits while staying compatible with 2-arg mocks."""
+    fn = fetch_page
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return fn(lang, page_slug, retries=retries, timeout=timeout)
+    params = sig.parameters
+    has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+    kwargs: dict[str, Any] = {}
+    if has_var_kw or "retries" in params:
+        kwargs["retries"] = retries
+    if has_var_kw or "timeout" in params:
+        kwargs["timeout"] = timeout
+    return fn(lang, page_slug, **kwargs)
+
+
+def _inspect_existing_db_for_starter(db_path: Path, version: str) -> dict[str, Any]:
+    """Read-only inspection of target DB before any network download."""
+    existing_counts = {etype: 0 for etype in PAGES}
+    info: dict[str, Any] = {
+        "db_exists": False,
+        "existing_counts": existing_counts,
+        "missing_types": list(PAGES.keys()),
+        "existing_spirit_slugs": set(),
+        "existing_ascendancy_slugs": set(),
+        "has_fts": False,
+        "fts_count": 0,
+        "total_entities": 0,
+        "has_formal_synced_at": False,
+    }
+    if not db_path.exists():
+        return info
+
+    info["db_exists"] = True
+    if db_path.stat().st_size == 0:
+        return info
+    try:
+        conn = sqlite3.connect(str(db_path))
+    except sqlite3.DatabaseError as exc:
+        raise StarterSyncError(
+            f"无法打开现有知识库 {db_path}（{exc}），请先人工排查或备份后重新执行正式全量同步。"
+        ) from exc
+
+    try:
+        tables = {
+            str(r[0])
+            for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")
+        }
+        mismatches: list[str] = []
+
+        if "meta" in tables:
+            meta_rows = {
+                str(k): str(v)
+                for k, v in conn.execute("SELECT key, value FROM meta")
+            }
+            meta_ver = (meta_rows.get("patch_version") or "").strip()
+            if meta_ver and meta_ver != version:
+                mismatches.append(f"meta.patch_version={meta_ver}")
+            info["has_formal_synced_at"] = bool((meta_rows.get("synced_at") or "").strip())
+
+        if "entities" in tables:
+            for etype, row_ver, cnt in conn.execute(
+                "SELECT entity_type, COALESCE(patch_version, ''), COUNT(*) FROM entities GROUP BY entity_type, COALESCE(patch_version, '')"
+            ):
+                etype_s = str(etype)
+                ver_s = str(row_ver).strip()
+                cnt_i = int(cnt)
+                info["total_entities"] += cnt_i
+                if etype_s in PAGES:
+                    if ver_s != version:
+                        mismatches.append(f"entities[{etype_s}]={ver_s or '<空>'}({cnt_i}条)")
+                    else:
+                        existing_counts[etype_s] += cnt_i
+                elif ver_s and ver_s != version:
+                    mismatches.append(f"entities[{etype_s}]={ver_s}({cnt_i}条)")
+
+            if existing_counts["spirit"] > 0:
+                info["existing_spirit_slugs"] = {
+                    str(r[0])
+                    for r in conn.execute(
+                        "SELECT slug FROM entities WHERE entity_type = 'spirit' AND patch_version = ?",
+                        (version,),
+                    )
+                }
+            if existing_counts["ascendancy"] > 0:
+                info["existing_ascendancy_slugs"] = {
+                    str(r[0])
+                    for r in conn.execute(
+                        "SELECT slug FROM entities WHERE entity_type = 'ascendancy' AND patch_version = ?",
+                        (version,),
+                    )
+                }
+
+        if "local_mods" in tables:
+            old_mod_vers = [
+                str(r[0]).strip()
+                for r in conn.execute(
+                    "SELECT DISTINCT patch_version FROM local_mods WHERE COALESCE(patch_version, '') != '' AND patch_version != ?",
+                    (version,),
+                )
+            ]
+            if old_mod_vers:
+                mismatches.append(f"local_mods={','.join(sorted(old_mod_vers))}")
+
+        if mismatches:
+            raise StarterSyncError(
+                f"检测到现有知识库包含非当前版本（目标版本 {version}）或混合旧版本数据："
+                f"{'、'.join(mismatches)}。为防止覆盖或混入跨版本数据，--starter 已中止；"
+                f"请人工核对后执行正式全量同步（python poe-knowledge/kb/sync_base.py）。"
+            )
+
+        if "entities_fts" in tables:
+            info["has_fts"] = True
+            info["fts_count"] = int(conn.execute("SELECT COUNT(*) FROM entities_fts").fetchone()[0])
+
+        info["missing_types"] = [etype for etype in PAGES if existing_counts[etype] == 0]
+        return info
+    except sqlite3.DatabaseError as exc:
+        raise StarterSyncError(
+            f"读取现有知识库结构失败（{exc}），请人工排查或备份后重新执行正式全量同步。"
+        ) from exc
+    finally:
+        conn.close()
+
+
+def _parse_starter_category(etype: str, raw_pages: dict[tuple[str, str], str]) -> dict[str, dict[str, dict[str, Any]]]:
+    parsed_by_lang: dict[str, dict[str, dict[str, Any]]] = {}
+    for lang in LANGS:
+        page_html = raw_pages[(etype, lang)]
+        if etype == "unique":
+            parsed_by_lang[lang] = parse_uniques(page_html, lang=lang)
+        elif etype == "spirit":
+            parsed_by_lang[lang] = parse_spirit_table(page_html)
+        elif etype in ("skill", "support"):
+            parsed_by_lang[lang] = parse_gems_cards(page_html)
+        elif etype in ("keystone", "notable"):
+            parsed_by_lang[lang] = parse_passives(page_html, is_ascendancy=False)
+        elif etype == "ascendancy":
+            parsed_by_lang[lang] = parse_passives(page_html, is_ascendancy=True)
+        else:
+            parsed_by_lang[lang] = {}
+    return parsed_by_lang
+
+
+def _count_substantive_parsed(entries: dict[str, dict[str, Any]]) -> int:
+    count = 0
+    for slug, item in entries.items():
+        name = str(item.get("name") or "").strip()
+        if not name or is_dnt_or_unused(slug, name):
+            continue
+        has_body = bool(
+            str(item.get("mods") or "").strip()
+            or str(item.get("base") or "").strip()
+            or str(item.get("tags") or "").strip()
+        )
+        if has_body:
+            count += 1
+    return count
+
+
+def _pick_fts_probe(row: sqlite3.Row) -> str:
+    for col in ("name_en", "name_tw", "name_cn", "mods_en", "mods_tw", "mods_cn", "base_en", "tags_en"):
+        val = str(row[col] or "").strip()
+        if not val:
+            continue
+        for line in val.splitlines():
+            clean_line = line.strip()
+            if len(clean_line) < 3:
+                continue
+            for token in re.findall(r"[^\s\"']{3,}", clean_line):
+                return token[:16]
+            return clean_line[:16]
+    return ""
+
+
+def _validate_staged_starter_db(
+    stage_conn: sqlite3.Connection,
+    version: str,
+    target_types: list[str],
+    parse_stats: dict[tuple[str, str], int],
+) -> dict[str, int]:
+    """Validate version, per-category substantive trilingual content, and FTS5 in the isolated temp DB."""
+    stage_conn.row_factory = sqlite3.Row
+
+    meta_ver_row = stage_conn.execute("SELECT value FROM meta WHERE key = 'patch_version'").fetchone()
+    if not meta_ver_row or str(meta_ver_row[0]).strip() != version:
+        raise StarterSyncError(f"临时库版本校验失败：期望 {version}，实际 {meta_ver_row[0] if meta_ver_row else '<缺失>'}。")
+
+    bad_ver_cnt = int(
+        stage_conn.execute("SELECT COUNT(*) FROM entities WHERE COALESCE(patch_version, '') != ?", (version,)).fetchone()[0]
+    )
+    if bad_ver_cnt > 0:
+        raise StarterSyncError(f"临时库存在 {bad_ver_cnt} 条与目标版本 {version} 不一致的记录，已中止合并。")
+
+    unexpected_types = [
+        str(r[0])
+        for r in stage_conn.execute("SELECT DISTINCT entity_type FROM entities")
+        if str(r[0]) not in target_types
+    ]
+    if unexpected_types:
+        raise StarterSyncError(f"临时库包含非预期类别 {unexpected_types}，已中止合并。")
+
+    staged_counts: dict[str, int] = {}
+    for etype in target_types:
+        for lang in LANGS:
+            parsed_cnt = parse_stats.get((etype, lang), 0)
+            if parsed_cnt <= 0:
+                raise StarterSyncError(
+                    f"三语数据校验失败：类别 {etype} 的 {lang} 页面未解析出实质条目（可能抓取失败或页面结构变动），已中止合并且原库未修改。"
+                )
+
+        total_cnt = int(
+            stage_conn.execute("SELECT COUNT(*) FROM entities WHERE entity_type = ?", (etype,)).fetchone()[0]
+        )
+        if total_cnt <= 0:
+            raise StarterSyncError(f"临时库校验失败：类别 {etype} 写入条数为 0，已中止合并且原库未修改。")
+
+        trilingual_cnt = int(
+            stage_conn.execute(
+                """
+                SELECT COUNT(*) FROM entities
+                WHERE entity_type = ?
+                  AND TRIM(COALESCE(name_tw, '')) != ''
+                  AND TRIM(COALESCE(name_cn, '')) != ''
+                  AND TRIM(COALESCE(name_en, '')) != ''
+                  AND (TRIM(COALESCE(mods_tw, '')) != '' OR TRIM(COALESCE(base_tw, '')) != '' OR TRIM(COALESCE(tags_tw, '')) != '')
+                  AND (TRIM(COALESCE(mods_cn, '')) != '' OR TRIM(COALESCE(base_cn, '')) != '' OR TRIM(COALESCE(tags_cn, '')) != '')
+                  AND (TRIM(COALESCE(mods_en, '')) != '' OR TRIM(COALESCE(base_en, '')) != '' OR TRIM(COALESCE(tags_en, '')) != '')
+                """,
+                (etype,),
+            ).fetchone()[0]
+        )
+        if trilingual_cnt <= 0:
+            raise StarterSyncError(
+                f"三语完整性校验失败：类别 {etype} 缺少同时包含繁/简/英实质内容的条目，已中止合并且原库未修改。"
+            )
+        staged_counts[etype] = total_cnt
+
+    # Validate FTS5 table existence, row count parity, internal integrity, and sample searchability
+    fts_tbl = stage_conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'entities_fts'"
+    ).fetchone()
+    if not fts_tbl:
+        raise StarterSyncError("临时库 FTS5 校验失败：缺少 entities_fts 虚拟表，已中止合并。")
+
+    entity_total = int(stage_conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0])
+    fts_total = int(stage_conn.execute("SELECT COUNT(*) FROM entities_fts").fetchone()[0])
+    if entity_total <= 0 or fts_total != entity_total:
+        raise StarterSyncError(
+            f"临时库 FTS5 校验失败：实体数 {entity_total} 与 FTS 索引数 {fts_total} 不一致，已中止合并。"
+        )
+
+    try:
+        stage_conn.execute("INSERT INTO entities_fts(entities_fts) VALUES('integrity-check')")
+    except sqlite3.DatabaseError as exc:
+        raise StarterSyncError(f"临时库 FTS5 完整性自检失败：{exc}，已中止合并。") from exc
+
+    for etype in target_types:
+        sample_rows = stage_conn.execute(
+            """
+            SELECT name_en, name_tw, name_cn, mods_en, mods_tw, mods_cn, base_en, tags_en
+            FROM entities
+            WHERE entity_type = ?
+            LIMIT 10
+            """,
+            (etype,),
+        ).fetchall()
+        probe = ""
+        for sr in sample_rows:
+            probe = _pick_fts_probe(sr)
+            if probe:
+                break
+        if not probe:
+            raise StarterSyncError(f"临时库 FTS5 校验失败：类别 {etype} 无法提取有效检索词，已中止合并。")
+        quoted_probe = '"' + probe.replace('"', '""') + '"'
+        hit_cnt = int(
+            stage_conn.execute(
+                "SELECT COUNT(*) FROM entities_fts WHERE entity_type = ? AND entities_fts MATCH ?",
+                (etype, quoted_probe),
+            ).fetchone()[0]
+        )
+        if hit_cnt <= 0:
+            raise StarterSyncError(
+                f"临时库 FTS5 检索校验失败：类别 {etype} 检索样例 {probe!r} 命中 0 条，已中止合并。"
+            )
+
+    return staged_counts
+
+
+def _merge_validated_starter_rows(
+    db_path: Path,
+    version: str,
+    target_types: list[str],
+    staged_rows_by_type: dict[str, list[tuple[Any, ...]]],
+    now_iso: str,
+    has_formal_synced_at: bool,
+) -> tuple[list[str], dict[str, int]]:
+    """Transactionally merge only missing categories into target DB without touching existing categories/details/extensions."""
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    target_conn = sqlite3.connect(str(db_path), isolation_level=None)
+    in_tx = False
+    try:
+        init_db(target_conn)
+        target_conn.execute("BEGIN IMMEDIATE")
+        in_tx = True
+        # The network step can take time. Recheck under the write lock.
+        if target_conn.execute(
+            "SELECT 1 FROM entities WHERE coalesce(patch_version, '') <> ? LIMIT 1", (version,)
+        ).fetchone() or target_conn.execute(
+            "SELECT 1 FROM meta WHERE key='patch_version' AND value <> ?", (version,)
+        ).fetchone():
+            raise StarterSyncError("下载期间库版本已改变，取消合并。")
+
+        cols_sql = ", ".join(_ENTITY_COLUMNS)
+        placeholders_sql = ", ".join("?" for _ in _ENTITY_COLUMNS)
+        insert_sql = f"INSERT INTO entities ({cols_sql}) VALUES ({placeholders_sql})"
+
+        merged_types: list[str] = []
+        for etype in target_types:
+            existing_cnt = int(
+                target_conn.execute("SELECT COUNT(*) FROM entities WHERE entity_type = ?", (etype,)).fetchone()[0]
+            )
+            if existing_cnt > 0:
+                continue
+            rows = staged_rows_by_type.get(etype) or []
+            if not rows:
+                continue
+            target_conn.executemany(insert_sql, rows)
+            merged_types.append(etype)
+
+        rebuild_fts(target_conn)
+        target_conn.execute("INSERT INTO entities_fts(entities_fts) VALUES('integrity-check')")
+
+        entity_total = int(target_conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0])
+        fts_total = int(target_conn.execute("SELECT COUNT(*) FROM entities_fts").fetchone()[0])
+        if fts_total != entity_total:
+            raise StarterSyncError(f"合并后 FTS5 校验失败：实体数 {entity_total} 与 FTS 索引数 {fts_total} 不一致。")
+
+        counts = _compute_db_counts(target_conn)
+
+        prev_starter_types: list[str] = []
+        prev_row = target_conn.execute(
+            "SELECT value FROM meta WHERE key = 'starter_synced_types_json'"
+        ).fetchone()
+        if prev_row and prev_row[0]:
+            try:
+                loaded = json.loads(prev_row[0])
+                if isinstance(loaded, list):
+                    prev_starter_types = [str(x) for x in loaded]
+            except json.JSONDecodeError:
+                prev_starter_types = []
+        combined_starter_types = [
+            t for t in PAGES if t in set(prev_starter_types) | set(merged_types)
+        ]
+
+        meta_updates: list[tuple[str, str]] = [
+            ("patch_version", version),
+            ("counts_json", json.dumps(counts, ensure_ascii=False)),
+            ("starter_synced_at", now_iso),
+            ("starter_synced_types_json", json.dumps(combined_starter_types, ensure_ascii=False)),
+        ]
+        if not has_formal_synced_at:
+            meta_updates.append(("sync_mode", "starter"))
+
+        target_conn.executemany(
+            "INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)",
+            meta_updates,
+        )
+
+        target_conn.execute("COMMIT")
+        in_tx = False
+        return merged_types, counts
+    except Exception as exc:
+        if in_tx:
+            try:
+                target_conn.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+        if isinstance(exc, StarterSyncError):
+            raise
+        raise StarterSyncError(f"事务合并到目标知识库失败，已回滚且原库未修改：{exc}") from exc
+    finally:
+        try:
+            target_conn.close()
+        except sqlite3.Error:
+            pass
+
+
+def sync_starter(
+    version_override: str | None = None,
+    db_path: Path | str | None = None,
+    page_timeout: float = STARTER_PAGE_TIMEOUT,
+    page_retries: int = STARTER_PAGE_RETRIES,
+) -> dict[str, Any]:
+    """
+    安全初始化/补齐 PoE2 7 类三语基础索引（--starter）：
+    - 仅拉取 PAGES 中缺失类别的三语索引页（最多 7x3=21 页），不触发珠宝池、技能/辅助详情、赋予技能联结、local_mods 重写或图标下载；
+    - 已有全部当前版本 7 类基础索引时直接跳过网络；
+    - 检测到旧版本或混合版本时立即中止并提示人工执行正式全量同步；
+    - 在隔离临时 SQLite 库中完成同步、版本校验、每类实质三语数据校验与 FTS5 校验后，再事务合并缺失类别。
+    """
+    target_db = Path(db_path) if db_path is not None else DB_PATH
+    version = (version_override or load_active_version()).strip()
+    if not version:
+        raise StarterSyncError("未解析到有效的 PoE2 版本号，请检查 poe-knowledge/versions.json 或使用 --version 指定。")
+    if page_timeout <= 0:
+        raise StarterSyncError(f"单页超时时间必须大于 0，当前值：{page_timeout}。")
+
+    t0 = time.time()
+    inspection = _inspect_existing_db_for_starter(target_db, version)
+    missing_types: list[str] = inspection["missing_types"]
+
+    if not missing_types:
+        # Ensure FTS exists if somehow absent, without modifying entities/meta/extension tables or touching network
+        if inspection["total_entities"] > 0 and (
+            not inspection["has_fts"] or inspection["fts_count"] != inspection["total_entities"]
+        ):
+            conn = sqlite3.connect(str(target_db), isolation_level=None)
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                rebuild_fts(conn)
+                conn.execute("INSERT INTO entities_fts(entities_fts) VALUES('integrity-check')")
+                conn.execute("COMMIT")
+            except Exception as exc:
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise StarterSyncError(f"现有库 FTS5 修复失败：{exc}") from exc
+            finally:
+                conn.close()
+
+        print(
+            f"[sync_base --starter] 现有库已具备版本 {version} 的全部 7 类基础索引，跳过网络同步 -> {target_db}",
+            flush=True,
+        )
+        return {
+            "mode": "starter",
+            "status": "already_complete",
+            "skipped": True,
+            "version": version,
+            "db_path": str(target_db),
+            "synced_types": [],
+            "existing_counts": dict(inspection["existing_counts"]),
+        }
+
+    jobs: list[tuple[str, str, str]] = [
+        (etype, lang, PAGES[etype]) for etype in missing_types for lang in LANGS
+    ]
+    print(
+        f"[sync_base --starter] PoE2 版本 {version}，准备拉取 {len(missing_types)} 类缺失的基础三语索引"
+        f"（{', '.join(missing_types)}，共 {len(jobs)} 页，单页超时 {page_timeout:.0f}s，不下载详情/珠宝词池/图标）…",
+        flush=True,
+    )
+
+    raw_pages: dict[tuple[str, str], str] = {}
+    fetch_errors: list[str] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        future_map = {
+            pool.submit(_call_fetch_page, lang, page_slug, page_timeout, page_retries): (etype, lang, page_slug)
+            for etype, lang, page_slug in jobs
+        }
+        for fut in concurrent.futures.as_completed(future_map):
+            etype, lang, page_slug = future_map[fut]
+            try:
+                html_text = fut.result()
+            except Exception as exc:
+                fetch_errors.append(f"{etype}/{lang} ({page_slug}): {exc}")
+                for other in future_map:
+                    other.cancel()
+            else:
+                raw_pages[(etype, lang)] = html_text
+                print(f"  ✓ [starter] {etype}/{lang} ({len(html_text) // 1024} KB)", flush=True)
+
+    if fetch_errors:
+        raise StarterSyncError(
+            "拉取基础三语索引失败，已中止初始化且未修改任何已有数据：" + "；".join(fetch_errors[:3])
+        )
+
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    icon_map = load_local_icon_map()
+
+    gemcutting_skill_slugs: set[str] = set()
+    gemcutting_spirit_slugs: set[str] = set()
+    if ("skill", "us") in raw_pages:
+        gemcutting_skill_slugs = extract_gemcutting_slugs(raw_pages[("skill", "us")], "SkillGemsGemcutting", "SkillGems")
+    if ("spirit", "us") in raw_pages:
+        gemcutting_spirit_slugs = extract_gemcutting_slugs(raw_pages[("spirit", "us")], "SpiritGemsGemcutting", "SpiritGems")
+    gemcutting_all = gemcutting_skill_slugs | gemcutting_spirit_slugs
+
+    def _build_starter_row(
+        etype: str,
+        slug: str,
+        d_tw: dict[str, Any],
+        d_cn: dict[str, Any],
+        d_en: dict[str, Any],
+    ) -> tuple[Any, ...]:
+        name_tw = d_tw.get("name") or d_cn.get("name") or d_en.get("name") or slug
+        name_cn = d_cn.get("name") or d_tw.get("name") or d_en.get("name") or slug
+        name_en = d_en.get("name") or slug.replace("_", " ")
+
+        tags_tw = d_tw.get("tags", "")
+        tags_cn = d_cn.get("tags", "")
+        tags_en = d_en.get("tags", "")
+        if etype in ("skill", "spirit") and gemcutting_all:
+            is_gc = slug in gemcutting_all
+            tags_tw = _append_source_tag(tags_tw, "寶石切割" if is_gc else "裝備/昇華賦予")
+            tags_cn = _append_source_tag(tags_cn, "宝石切割" if is_gc else "装备/升华赋予")
+            tags_en = _append_source_tag(tags_en, "Gemcutting" if is_gc else "Granted")
+
+        icon_local = (
+            icon_map.get(slug.lower())
+            or icon_map.get(name_en.lower())
+            or icon_map.get(name_tw.lower())
+            or icon_map.get(name_cn.lower())
+            or ""
+        )
+        icon_url = d_tw.get("icon_url") or d_en.get("icon_url") or d_cn.get("icon_url") or ""
+        sub_type = d_tw.get("sub_type") or d_en.get("sub_type") or d_cn.get("sub_type") or ""
+        return (
+            etype,
+            slug,
+            sub_type,
+            name_tw,
+            name_cn,
+            name_en,
+            d_tw.get("base", ""),
+            d_cn.get("base", ""),
+            d_en.get("base", ""),
+            tags_tw,
+            tags_cn,
+            tags_en,
+            d_tw.get("req", ""),
+            d_cn.get("req", ""),
+            d_en.get("req", ""),
+            d_tw.get("mods", ""),
+            d_cn.get("mods", ""),
+            d_en.get("mods", ""),
+            "",
+            icon_local,
+            icon_url,
+            f"https://poe2db.tw/tw/{urllib.parse.quote(slug)}",
+            f"https://poe2db.tw/cn/{urllib.parse.quote(slug)}",
+            f"https://poe2db.tw/us/{urllib.parse.quote(slug)}",
+            version,
+            "",
+            now_iso,
+        )
+
+    existing_spirit_slugs: set[str] = set(inspection["existing_spirit_slugs"])
+    existing_ascendancy_slugs: set[str] = set(inspection["existing_ascendancy_slugs"])
+
+    with tempfile.TemporaryDirectory(prefix="poe2_starter_kb_") as tmpdir:
+        stage_db_path = Path(tmpdir) / "starter_stage.db"
+        stage_conn = sqlite3.connect(str(stage_db_path))
+        try:
+            init_db(stage_conn)
+            parse_stats: dict[tuple[str, str], int] = {}
+            spirit_slugs_clean: set[str] = set()
+            spirit_parsed_langs: dict[str, dict[str, dict[str, Any]]] = {}
+
+            cols_sql = ", ".join(_ENTITY_COLUMNS)
+            placeholders_sql = ", ".join("?" for _ in _ENTITY_COLUMNS)
+            insert_sql = f"INSERT OR REPLACE INTO entities ({cols_sql}) VALUES ({placeholders_sql})"
+
+            for etype in missing_types:
+                parsed_by_lang = _parse_starter_category(etype, raw_pages)
+                for lang in LANGS:
+                    parse_stats[(etype, lang)] = _count_substantive_parsed(parsed_by_lang[lang])
+
+                all_slugs = sorted(
+                    set(parsed_by_lang["tw"].keys())
+                    | set(parsed_by_lang["cn"].keys())
+                    | set(parsed_by_lang["us"].keys())
+                )
+                if etype == "spirit":
+                    extra_slugs = {
+                        extract_slug_from_href(h)
+                        for h in re.findall(
+                            rf'<a[^>]*class="{GEM_LINK_CLASS_RE}"[^>]*href="([^"]+)"',
+                            raw_pages[("spirit", "us")],
+                        )
+                    }
+                    spirit_slugs_clean = {s for s in (set(all_slugs) | extra_slugs) if s and not is_dnt_or_unused(s)}
+                    spirit_parsed_langs = parsed_by_lang
+                    if "skill" in missing_types:
+                        continue
+
+                rows: list[tuple[Any, ...]] = []
+                for slug in all_slugs:
+                    if etype == "skill" and slug in existing_spirit_slugs:
+                        continue
+                    if etype == "notable" and slug in existing_ascendancy_slugs:
+                        continue
+                    d_tw = parsed_by_lang["tw"].get(slug) or {}
+                    d_cn = parsed_by_lang["cn"].get(slug) or {}
+                    d_en = parsed_by_lang["us"].get(slug) or {}
+                    name_en = d_en.get("name") or slug.replace("_", " ")
+                    name_tw = d_tw.get("name") or d_cn.get("name") or name_en
+                    if is_dnt_or_unused(slug, name_en) or is_dnt_or_unused(slug, name_tw):
+                        continue
+                    rows.append(_build_starter_row(etype, slug, d_tw, d_cn, d_en))
+
+                stage_conn.executemany(insert_sql, rows)
+
+            if "spirit" in missing_types and "skill" in missing_types and spirit_slugs_clean:
+                placeholders = ",".join("?" for _ in spirit_slugs_clean)
+                stage_conn.execute(
+                    f"UPDATE entities SET entity_type = 'spirit' WHERE entity_type = 'skill' AND slug IN ({placeholders})",
+                    tuple(spirit_slugs_clean),
+                )
+                existing_staged_spirit = {
+                    str(r[0]) for r in stage_conn.execute("SELECT slug FROM entities WHERE entity_type = 'spirit'")
+                }
+                missing_spirit = sorted(spirit_slugs_clean - existing_staged_spirit)
+                if missing_spirit:
+                    extra_rows = []
+                    for slug in missing_spirit:
+                        d_tw = spirit_parsed_langs.get("tw", {}).get(slug) or {}
+                        d_cn = spirit_parsed_langs.get("cn", {}).get(slug) or {}
+                        d_en = spirit_parsed_langs.get("us", {}).get(slug) or {}
+                        extra_rows.append(_build_starter_row("spirit", slug, d_tw, d_cn, d_en))
+                    stage_conn.executemany(insert_sql, extra_rows)
+
+            if "notable" in missing_types and "ascendancy" in missing_types:
+                stage_conn.execute(
+                    "DELETE FROM entities WHERE entity_type = 'notable' AND slug IN (SELECT slug FROM entities WHERE entity_type = 'ascendancy')"
+                )
+
+            rebuild_fts(stage_conn)
+            stage_conn.executemany(
+                "INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)",
+                [
+                    ("patch_version", version),
+                    ("sync_mode", "starter"),
+                    ("starter_synced_at", now_iso),
+                ],
+            )
+            stage_conn.commit()
+
+            staged_counts = _validate_staged_starter_db(stage_conn, version, missing_types, parse_stats)
+
+            staged_rows_by_type: dict[str, list[tuple[Any, ...]]] = {}
+            select_sql = f"SELECT {cols_sql} FROM entities WHERE entity_type = ? ORDER BY slug"
+            for etype in missing_types:
+                staged_rows_by_type[etype] = [
+                    tuple(r) for r in stage_conn.execute(select_sql, (etype,)).fetchall()
+                ]
+        finally:
+            try:
+                if stage_conn.in_transaction:
+                    stage_conn.rollback()
+                stage_conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                stage_conn.execute("PRAGMA journal_mode = DELETE")
+            except sqlite3.Error:
+                pass
+            stage_conn.close()
+
+    merged_types, final_counts = _merge_validated_starter_rows(
+        db_path=target_db,
+        version=version,
+        target_types=missing_types,
+        staged_rows_by_type=staged_rows_by_type,
+        now_iso=now_iso,
+        has_formal_synced_at=inspection["has_formal_synced_at"],
+    )
+
+    elapsed = time.time() - t0
+    print(
+        f"[sync_base --starter] 基础三语索引初始化完成 ({elapsed:.1f}s) -> {target_db} "
+        f"(补齐类别：{', '.join(merged_types)}；未执行详情/珠宝词池/图标下载)",
+        flush=True,
+    )
+    print(json.dumps(final_counts, ensure_ascii=False, indent=2), flush=True)
+    return {
+        "mode": "starter",
+        "status": "merged",
+        "skipped": False,
+        "version": version,
+        "db_path": str(target_db),
+        "synced_types": merged_types,
+        "staged_counts": staged_counts,
+        "counts": final_counts,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="同步 PoE2 三语全量底座（繁/简/英）到 SQLite+FTS5")
+    parser.add_argument(
+        "--starter",
+        action="store_true",
+        help="安全初始化/补齐 7 类三语基础索引（不下载珠宝词池/详情/图标，不覆盖已有非空类别与扩展表）",
+    )
     parser.add_argument("--only", nargs="*", choices=list(PAGES.keys()), help="仅同步指定类别")
     parser.add_argument("--version", default=None, help="显式指定版本号（默认读取 poe-knowledge/versions.json）")
     parser.add_argument("--skill-details", action="store_true", help="并发补齐全部主动/精魂技能的三语完整数值词条与品质效果")
@@ -1426,7 +2159,33 @@ def main() -> None:
     parser.add_argument("--link-granted", action="store_true", help="将所有专属装备/升华赋予技能的三语描述与标签实体化合入宿主并重建 FTS5")
     parser.add_argument("--refresh-local-only", action="store_true", help="仅重刷 local_mods 与 icon_local 索引，不重新联网抓页面")
     args = parser.parse_args()
-    if args.refresh_local_only:
+    if args.starter:
+        conflicting = [
+            flag
+            for flag, enabled in (
+                ("--only", bool(args.only)),
+                ("--skill-details", args.skill_details),
+                ("--support-details", args.support_details),
+                ("--slugs", bool(args.slugs)),
+                ("--jewel-pools", args.jewel_pools),
+                ("--link-granted", args.link_granted),
+                ("--refresh-local-only", args.refresh_local_only),
+            )
+            if enabled
+        ]
+        if conflicting:
+            print(
+                f"[sync_base --starter] 参数冲突：--starter 仅用于安全初始化/补齐 7 类基础索引，不可与 {' / '.join(conflicting)} 同时使用。",
+                file=sys.stderr,
+                flush=True,
+            )
+            sys.exit(2)
+        try:
+            sync_starter(version_override=args.version)
+        except Exception as exc:
+            print(f"[sync_base --starter] 初始化失败：{exc}", file=sys.stderr, flush=True)
+            sys.exit(1)
+    elif args.refresh_local_only:
         refresh_local_links(version_override=args.version)
     elif args.skill_details:
         sync_skill_details(version_override=args.version, entity_types=("skill", "spirit"), slugs=args.slugs)

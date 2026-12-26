@@ -14,10 +14,12 @@ import argparse
 import concurrent.futures
 import html as html_lib
 import json
+import os
 import re
 import sqlite3
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
@@ -1573,9 +1575,138 @@ def _clean_text(fragment: str) -> str:
     return "\n".join(ln for ln in lines if ln)
 
 
+_DETAIL_LOCALES: tuple[str, ...] = ("tw", "cn", "en")
+_DETAIL_TEXT_FIELDS: tuple[str, ...] = ("requirements", "description", "flavour")
+_DETAIL_LIST_FIELDS: tuple[str, ...] = (
+    "properties",
+    "explicit_mods",
+    "implicit_mods",
+    "cultivated_mods",
+    "quality_mods",
+    "secondary_quality_mods",
+    "keyword_effects",
+)
+_ERROR_TITLE_RE = re.compile(
+    r"(?:\b(?:400|401|403|404|408|429|500|502|503|504|520|521|522|523|524|525|526)\b"
+    r"|page\s+not\s+found|\bnot\s+found\b|access\s+denied|bad\s+gateway"
+    r"|service\s+unavailable|gateway\s+timeout|internal\s+server\s+error"
+    r"|too\s+many\s+requests|just\s+a\s+moment|attention\s+required|cloudflare"
+    r"|找不到頁面|找不到页面|頁面不存在|页面不存在|系統錯誤|系统错误|伺服器錯誤|服务器错误)",
+    re.I,
+)
+_ERROR_EXACT_TITLE_RE = re.compile(
+    r"^(?:error|forbidden|blocked|denied|unavailable|not\s+found|404|403|500|502|503|504)$",
+    re.I,
+)
+_CHALLENGE_BODY_RE = re.compile(
+    r"(?:cf-browser-verification|cdn-cgi/challenge-platform|cf_chl_opt"
+    r"|Attention Required!\s*\|\s*Cloudflare|Verify you are human"
+    r"|Enable JavaScript and cookies to continue)",
+    re.I,
+)
+_ERROR_HEADING_RE = re.compile(
+    r"<h[12][^>]*>[^<]*(?:\b(?:403|404|500|502|503|504)\b|not\s+found|bad\s+gateway|service\s+unavailable|access\s+denied|找不到)[^<]*</h[12]>",
+    re.I,
+)
+
+
+class _DetailFetchError(ValueError):
+    def __init__(self, message: str, *, safe_reason: str) -> None:
+        super().__init__(message)
+        self.safe_reason = safe_reason
+
+
+def _is_offline_env() -> bool:
+    val = (os.environ.get("POE_KB_OFFLINE") or "").strip().lower()
+    return val in ("1", "true", "yes", "on")
+
+
+def _parse_detail_json_dict(raw: Any) -> dict[str, Any]:
+    if not raw:
+        return {}
+    if isinstance(raw, dict):
+        return dict(raw)
+    if not isinstance(raw, str):
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except Exception:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _is_valid_locale_detail(data: Any) -> bool:
+    if not isinstance(data, dict) or not data:
+        return False
+    if data.get("error"):
+        return False
+    for key in _DETAIL_TEXT_FIELDS:
+        val = data.get(key)
+        if isinstance(val, str) and val.strip():
+            return True
+    for key in _DETAIL_LIST_FIELDS:
+        val = data.get(key)
+        if isinstance(val, list) and any(isinstance(x, str) and x.strip() for x in val):
+            return True
+    rec = data.get("recommended_supports")
+    if isinstance(rec, list):
+        for entry in rec:
+            if isinstance(entry, dict) and isinstance(entry.get("gems"), list) and len(entry["gems"]) > 0:
+                return True
+    return False
+
+
+def _has_complete_trilingual_detail(detail_all: Any) -> bool:
+    if not isinstance(detail_all, dict):
+        return False
+    return all(_is_valid_locale_detail(detail_all.get(loc)) for loc in _DETAIL_LOCALES)
+
+
+def _is_error_html(page_html: str) -> bool:
+    if not isinstance(page_html, str) or not page_html.strip():
+        return True
+    m_title = re.search(r"<title[^>]*>(.*?)</title>", page_html, re.I | re.S)
+    if m_title:
+        title_txt = _clean_text(m_title.group(1)).strip()
+        if title_txt and (_ERROR_TITLE_RE.search(title_txt) or _ERROR_EXACT_TITLE_RE.fullmatch(title_txt)):
+            return True
+    has_item_box = bool(re.search(r'class="[^"]*\bitemBoxContent\b', page_html, re.I))
+    if _CHALLENGE_BODY_RE.search(page_html) and not has_item_box:
+        return True
+    if not has_item_box and _ERROR_HEADING_RE.search(page_html):
+        return True
+    return False
+
+
+def _resolve_detail_urls(row: sqlite3.Row, slug: str) -> dict[str, str]:
+    prefixes = {"tw": "tw", "cn": "cn", "en": "us"}
+    urls: dict[str, str] = {}
+    quoted = urllib.parse.quote(slug)
+    for loc, prefix in prefixes.items():
+        raw_url = str(row[f"source_url_{loc}"] or "").strip()
+        if raw_url.startswith(f"https://poe2db.tw/{prefix}/"):
+            urls[loc] = raw_url
+        else:
+            urls[loc] = f"https://poe2db.tw/{prefix}/{quoted}"
+    return urls
+
+
+def _safe_fetch_fallback_reason(exc: Exception) -> str:
+    if isinstance(exc, _DetailFetchError) and exc.safe_reason:
+        return exc.safe_reason
+    if isinstance(exc, (urllib.error.URLError, TimeoutError, OSError)):
+        return "网络请求失败"
+    return "联网抓取失败"
+
+
 def _fetch_url(url: str) -> str:
     req = urllib.request.Request(url, headers=HEADERS)
     with urllib.request.urlopen(req, timeout=18) as resp:
+        status = getattr(resp, "status", None)
+        if status is None and hasattr(resp, "getcode"):
+            status = resp.getcode()
+        if isinstance(status, int) and status >= 400:
+            raise _DetailFetchError("HTTP 状态异常", safe_reason="网络请求失败")
         return resp.read().decode("utf-8", errors="replace")
 
 
@@ -1683,60 +1814,140 @@ def _parse_detail_html(page_html: str) -> dict[str, Any]:
 
 
 def fetch_and_archive_detail(entity_type: str, slug: str) -> dict[str, Any]:
+    if _is_offline_env():
+        raise _DetailFetchError(
+            "当前处于离线模式 (POE_KB_OFFLINE)，已禁止联网抓取",
+            safe_reason="离线模式，未联网抓取",
+        )
     version = load_active_version()
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    urls = {
-        "tw": f"https://poe2db.tw/tw/{urllib.parse.quote(slug)}",
-        "cn": f"https://poe2db.tw/cn/{urllib.parse.quote(slug)}",
-        "en": f"https://poe2db.tw/us/{urllib.parse.quote(slug)}",
-    }
+
+    # 仅允许为本地已有且匹配现行版本的条目按需抓取，避免无谓联网
+    check_conn = get_conn()
+    try:
+        existing_tables = _list_db_tables(check_conn)
+        if "entities" not in existing_tables:
+            raise _DetailFetchError(
+                "本地知识库尚未初始化，无法写入详情缓存",
+                safe_reason="本地知识库未就绪",
+            )
+        check_row = check_conn.execute(
+            "SELECT * FROM entities WHERE entity_type=? AND slug=? AND patch_version=? LIMIT 1",
+            (entity_type, slug, version),
+        ).fetchone()
+        if check_row is None:
+            check_row = check_conn.execute(
+                "SELECT * FROM entities WHERE entity_type=? AND LOWER(slug)=LOWER(?) AND patch_version=? LIMIT 1",
+                (entity_type, slug, version),
+            ).fetchone()
+        if check_row is None or _is_dnt_row(check_row):
+            raise _DetailFetchError(
+                "条目不存在或活动版本已改变",
+                safe_reason="条目不存在或版本不一致",
+            )
+        actual_type = str(check_row["entity_type"])
+        actual_slug = str(check_row["slug"])
+        urls = _resolve_detail_urls(check_row, actual_slug)
+    finally:
+        check_conn.close()
+
     parsed: dict[str, dict[str, Any]] = {}
+    network_failed = False
+    invalid_failed = False
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         futs = {pool.submit(_fetch_url, u): k for k, u in urls.items()}
         for fut in concurrent.futures.as_completed(futs):
             k = futs[fut]
             try:
-                parsed[k] = _parse_detail_html(fut.result())
-            except Exception as exc:
-                parsed[k] = {"error": str(exc)}
+                page_html = fut.result()
+            except Exception:
+                network_failed = True
+                continue
+            if _is_error_html(page_html):
+                invalid_failed = True
+                continue
+            loc_data = _parse_detail_html(page_html)
+            if not _is_valid_locale_detail(loc_data):
+                invalid_failed = True
+                continue
+            parsed[k] = loc_data
+
+    if network_failed:
+        raise _DetailFetchError(
+            "联网获取三语详情失败，已保留本地缓存",
+            safe_reason="网络请求失败",
+        )
+    if invalid_failed or not _has_complete_trilingual_detail(parsed):
+        raise _DetailFetchError(
+            "返回网页无效或三语详情不完整，已拒绝写入缓存",
+            safe_reason="返回网页无效或三语详情不完整",
+        )
 
     conn = get_conn()
     try:
-        if any("error" in data for data in parsed.values()):
-            raise ValueError("三语详情未完整取得，保留本地缓存")
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT * FROM entities WHERE entity_type=? AND slug=? AND patch_version=?",
-                           (entity_type, slug, version)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM entities WHERE entity_type=? AND slug=? AND patch_version=? LIMIT 1",
+            (actual_type, actual_slug, version),
+        ).fetchone()
         if not row:
-            raise ValueError("条目不存在或活动版本已改变")
-        previous = json.loads(row["detail_json"] or "{}")
-        detail_str = json.dumps({**previous, **parsed}, ensure_ascii=False)
-        if entity_type == "unique":
-            from sync_base import complete_cultivated_locales
-            items = [dict(tags=row["tags_"+lang] or "", mods=row["mods_"+lang] or "") for lang in ("tw", "cn", "en")]
-            original = [i.copy() for i in items]
-            complete_cultivated_locales(items, parsed)
-            if items != original:
-                conn.execute("UPDATE entities SET tags_tw=?,tags_cn=?,tags_en=?,mods_tw=?,mods_cn=?,mods_en=? "
-                             "WHERE entity_type=? AND slug=? AND patch_version=?",
-                             (*[i[key] for key in ("tags", "mods") for i in items], entity_type, slug, version))
-                if "entities_fts" in _list_db_tables(conn):
-                    columns = "entity_type,slug,name_tw,name_cn,name_en,base_tw,base_cn,base_en,tags_tw,tags_cn,tags_en,mods_tw,mods_cn,mods_en"
-                    conn.execute("DELETE FROM entities_fts WHERE entity_type=? AND slug=?", (entity_type, slug))
-                    conn.execute(f"INSERT INTO entities_fts ({columns}) SELECT {columns} FROM entities "
-                                 "WHERE entity_type=? AND slug=? AND patch_version=?", (entity_type, slug, version))
+            conn.rollback()
+            raise _DetailFetchError(
+                "条目不存在或活动版本已改变",
+                safe_reason="条目不存在或版本不一致",
+            )
+        previous = _parse_detail_json_dict(row["detail_json"])
+        merged: dict[str, Any] = dict(previous)
+        for loc in _DETAIL_LOCALES:
+            prev_loc = previous.get(loc)
+            new_loc = dict(parsed[loc])
+            if isinstance(prev_loc, dict):
+                for ek, ev in prev_loc.items():
+                    if ek not in new_loc and ek != "error":
+                        new_loc[ek] = ev
+            merged[loc] = new_loc
+        detail_str = json.dumps(merged, ensure_ascii=False)
+        if actual_type == "unique" and any(parsed[loc].get("cultivated_mods") for loc in _DETAIL_LOCALES):
+            try:
+                from sync_base import complete_cultivated_locales
+            except ImportError:
+                complete_cultivated_locales = None
+            if complete_cultivated_locales is not None:
+                items = [dict(tags=row["tags_" + lang] or "", mods=row["mods_" + lang] or "") for lang in _DETAIL_LOCALES]
+                original = [i.copy() for i in items]
+                complete_cultivated_locales(items, parsed)
+                if items != original:
+                    conn.execute(
+                        "UPDATE entities SET tags_tw=?,tags_cn=?,tags_en=?,mods_tw=?,mods_cn=?,mods_en=? "
+                        "WHERE entity_type=? AND slug=? AND patch_version=?",
+                        (*[i[key] for key in ("tags", "mods") for i in items], actual_type, actual_slug, version),
+                    )
+                    if "entities_fts" in _list_db_tables(conn):
+                        columns = "entity_type,slug,name_tw,name_cn,name_en,base_tw,base_cn,base_en,tags_tw,tags_cn,tags_en,mods_tw,mods_cn,mods_en"
+                        conn.execute("DELETE FROM entities_fts WHERE entity_type=? AND slug=?", (actual_type, actual_slug))
+                        conn.execute(
+                            f"INSERT INTO entities_fts ({columns}) SELECT {columns} FROM entities "
+                            "WHERE entity_type=? AND slug=? AND patch_version=?",
+                            (actual_type, actual_slug, version),
+                        )
         conn.execute(
             """
             UPDATE entities
             SET detail_json = ?, patch_version = ?, detail_fetched_at = ?, updated_at = ?
             WHERE entity_type = ? AND slug = ? AND patch_version = ?
             """,
-            (detail_str, version, now_iso, now_iso, entity_type, slug, version),
+            (detail_str, version, now_iso, now_iso, actual_type, actual_slug, version),
         )
         conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         conn.close()
-    return parsed
+    return merged
 
 
 def _normalize_detail_for_cn(cn_detail: dict[str, Any], tw_detail: dict[str, Any]) -> dict[str, Any]:
@@ -1821,30 +2032,49 @@ def get_entity_detail(
 
         actual_type = row["entity_type"]
         actual_slug = row["slug"]
-        needs_fetch = force_refresh or (not row["detail_json"]) or (row["patch_version"] != active_ver)
+        existing_detail = _parse_detail_json_dict(row["detail_json"])
+        has_complete_local = (row["patch_version"] == active_ver) and _has_complete_trilingual_detail(existing_detail)
+        needs_fetch = force_refresh or (not has_complete_local)
+        offline_env = _is_offline_env()
         cache_status = "local_hit"
-        detail_all: dict[str, Any] = {}
+        detail_all: dict[str, Any] = existing_detail
 
-        if row["detail_json"] and not force_refresh and row["patch_version"] == active_ver:
-            try:
-                detail_all = json.loads(row["detail_json"])
-            except Exception:
-                needs_fetch = True
-
-        if needs_fetch and auto_fetch:
-            try:
-                detail_all = fetch_and_archive_detail(actual_type, actual_slug)
-                cache_status = "fetched_and_archived"
-                row = conn.execute(
-                    "SELECT * FROM entities WHERE entity_type = ? AND slug = ?",
-                    (actual_type, actual_slug),
-                ).fetchone()
-            except Exception as exc:
-                cache_status = f"local_fallback ({exc})"
+        if needs_fetch:
+            if offline_env:
+                reason = "离线模式，未联网刷新" if (force_refresh and has_complete_local) else "离线模式，未联网抓取"
+                cache_status = f"local_fallback ({reason})"
+            elif not auto_fetch:
+                reason = "已关闭自动联网，未联网刷新" if (force_refresh and has_complete_local) else "已关闭自动联网，未联网抓取"
+                cache_status = f"local_fallback ({reason})"
+            else:
+                conn.close()
+                conn = None
+                try:
+                    detail_all = fetch_and_archive_detail(actual_type, actual_slug)
+                    cache_status = "fetched_and_archived"
+                except Exception as exc:
+                    detail_all = existing_detail
+                    cache_status = f"local_fallback ({_safe_fetch_fallback_reason(exc)})"
+                conn = get_conn()
+                if cache_status == "fetched_and_archived":
+                    refreshed_row = conn.execute(
+                        "SELECT * FROM entities WHERE entity_type = ? AND slug = ? AND patch_version = ? LIMIT 1",
+                        (actual_type, actual_slug, active_ver),
+                    ).fetchone()
+                    if refreshed_row is None:
+                        refreshed_row = conn.execute(
+                            "SELECT * FROM entities WHERE entity_type = ? AND slug = ? LIMIT 1",
+                            (actual_type, actual_slug),
+                        ).fetchone()
+                    if refreshed_row is not None:
+                        row = refreshed_row
 
         base_item = _serialize_entity(row, lang=lang)
-        tw_detail = detail_all.get("tw") or {}
-        lang_detail = dict(detail_all.get(lang) or tw_detail or detail_all.get("en") or {})
+        tw_detail = detail_all.get("tw") if _is_valid_locale_detail(detail_all.get("tw")) else {}
+        cn_detail = detail_all.get("cn") if _is_valid_locale_detail(detail_all.get("cn")) else {}
+        en_detail = detail_all.get("en") if _is_valid_locale_detail(detail_all.get("en")) else {}
+        lang_map = {"tw": tw_detail, "cn": cn_detail, "en": en_detail}
+        lang_detail = dict(lang_map.get(lang) or tw_detail or en_detail or cn_detail or {})
 
         # Fallback: extract Cultivated lines from base mods if detail didn't have mutatedMod
         if not lang_detail.get("cultivated_mods") and base_item["mods"]:
@@ -1863,13 +2093,16 @@ def get_entity_detail(
         if lang == "cn":
             lang_detail = _normalize_detail_for_cn(lang_detail, tw_detail)
 
+        base_item["has_detail"] = _has_complete_trilingual_detail(detail_all)
         base_item["detail"] = lang_detail
         base_item["related"] = find_related_entities(conn, row, lang=lang)
         base_item["cache_status"] = cache_status
+        base_item["offline_mode"] = offline_env or not auto_fetch
         base_item["active_version"] = active_ver
         return {"ok": True, "status": "OK", "item": base_item}
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 
 def ai_build_synthesis(
@@ -2853,6 +3086,85 @@ def match_entities_longest(text: str, entity_types: tuple[str, ...] = ("unique",
         conn.close()
 
 
+def _format_detail_cache_hint(
+    cache_status: str,
+    detail_fetched_at: str,
+    has_usable_detail: bool,
+) -> str:
+    ts = f"（归档时间: {detail_fetched_at}）" if detail_fetched_at else ""
+    if cache_status == "local_hit":
+        return f"已命中本地三语详情缓存，未联网请求{ts}"
+    if cache_status == "fetched_and_archived":
+        return f"已按需联网拉取三语详情并写入本地知识库，下次查询将直接复用缓存{ts}"
+    m_reason = re.search(r"\((.+)\)\s*$", cache_status or "")
+    reason = m_reason.group(1).strip() if m_reason else "未更新缓存"
+    if has_usable_detail:
+        return f"未写入新缓存（{reason}），已保留本地底座与可用旧详情{ts}"
+    return f"未写入本地缓存（{reason}），当前仅展示本地底座数据"
+
+
+def _format_detail_cli_text(res: dict[str, Any], lang: str = "tw") -> str:
+    item = res.get("item") or {}
+    detail = item.get("detail") or {}
+    cache_status = str(item.get("cache_status") or "")
+    fetched_at = str(item.get("detail_fetched_at") or "")
+    has_usable_detail = _is_valid_locale_detail(detail)
+
+    name = str(item.get("name") or item.get("slug") or "")
+    name_en = str(item.get("name_en") or "")
+    title = f"{name} ({name_en})" if (name_en and name_en != name) else name
+    lines: list[str] = [
+        f"[{item.get('active_version', '')} | {item.get('entity_type', '')}/{item.get('slug', '')} | lang={lang}] {title}",
+        f"存库状态: {_format_detail_cache_hint(cache_status, fetched_at, has_usable_detail)} [{cache_status}]",
+    ]
+    if item.get("base"):
+        lines.append(f"底材/归属: {item['base']}")
+    if item.get("tags"):
+        lines.append(f"标签: {item['tags']}")
+    if item.get("req"):
+        lines.append(f"需求: {item['req']}")
+    if detail.get("requirements") and detail.get("requirements") != item.get("req"):
+        lines.append(f"详情需求: {detail['requirements']}")
+    if detail.get("properties"):
+        lines.append("属性: " + " | ".join(str(x) for x in detail["properties"]))
+    if detail.get("description"):
+        lines.append(f"说明: {detail['description']}")
+    if detail.get("implicit_mods"):
+        lines.append("基底词缀:")
+        for m in detail["implicit_mods"]:
+            lines.append(f"  - {m}")
+    if detail.get("explicit_mods"):
+        lines.append("显式词缀:")
+        for m in detail["explicit_mods"]:
+            lines.append(f"  - {m}")
+    if detail.get("cultivated_mods"):
+        lines.append("瓦尔栽培词缀:")
+        for m in detail["cultivated_mods"]:
+            lines.append(f"  - {m}")
+    if detail.get("quality_mods"):
+        lines.append("品质效果: " + " ; ".join(str(x) for x in detail["quality_mods"]))
+    if detail.get("keyword_effects"):
+        lines.append("关键词机制:")
+        for kw in detail["keyword_effects"]:
+            lines.append(f"  - {kw}")
+    if detail.get("recommended_supports"):
+        lines.append("推荐辅助宝石:")
+        for row in detail["recommended_supports"]:
+            tier = row.get("tier", "")
+            gems = ", ".join(str(g.get("name") or g.get("slug") or "") for g in (row.get("gems") or []))
+            if gems:
+                lines.append(f"  - {tier}: {gems}")
+    if not has_usable_detail and item.get("mods"):
+        lines.append("本地底座词条:")
+        for ln in str(item["mods"]).splitlines():
+            s = ln.strip()
+            if s:
+                lines.append(f"  - {s}")
+    if detail.get("flavour"):
+        lines.append(f"背景: {detail['flavour']}")
+    return "\n".join(lines)
+
+
 def _is_unsynced_or_failed(res: dict[str, Any]) -> bool:
     return res.get("status") == "NEEDS_SYNC" or (res.get("ok") is False)
 
@@ -2920,6 +3232,7 @@ def main(argv: list[str] | None = None) -> None:
     p_d.add_argument("slug")
     p_d.add_argument("--lang", default="tw", choices=("tw", "cn", "en"))
     p_d.add_argument("--refresh", action="store_true")
+    p_d.add_argument("--offline", action="store_true", help="离线模式（仅查本地底座与已有缓存，不联网）")
     p_d.add_argument("--json", action="store_true")
 
     p_v = sub.add_parser("vaal", help="查询瓦尔宝珠腐化附魔池（34 部位）")
@@ -3049,10 +3362,25 @@ def main(argv: list[str] | None = None) -> None:
                 gb = f" [赋予来源: {', '.join(it['granted_by'])}]" if it.get("granted_by") else ""
                 print(f"- [{it['entity_type']}] {it['name']} ({it['name_en']}){gb}: {it['summary']}")
     elif args.cmd == "detail":
-        res = get_entity_detail(args.entity_type, args.slug, lang=args.lang, force_refresh=args.refresh)
-        print(json.dumps(res, ensure_ascii=False, indent=2))
+        res = get_entity_detail(
+            args.entity_type,
+            args.slug,
+            lang=args.lang,
+            force_refresh=args.refresh,
+            auto_fetch=not args.offline,
+        )
         if _is_unsynced_or_failed(res):
+            if res.get("status") == "NEEDS_SYNC":
+                _emit_needs_sync_and_exit(res, as_json=args.json)
+            if args.json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                print(res.get("error") or "查询失败", file=sys.stderr)
             sys.exit(1)
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            print(_format_detail_cli_text(res, lang=args.lang))
     elif args.cmd == "vaal":
         res = query_vaal_enchants(query=args.query, category=args.category, lang=args.lang, limit=args.limit)
         if _is_unsynced_or_failed(res):
