@@ -9,7 +9,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$env:PYTHONDONTWRITEBYTECODE = '1'
+$priorPython = @{}
+foreach ($key in 'PYTHONPATH','PYTHONHOME','PYTHONSTARTUP','PYTHONUSERBASE','PYTHONDONTWRITEBYTECODE') {
+    $priorPython[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
+}
 $workspace = Split-Path -Parent $PSScriptRoot
 $projectSkills = Join-Path $workspace '.agents/skills'
 $registeredChecks = @{}
@@ -48,12 +51,16 @@ function Invoke-Check {
 }
 
 function Invoke-LocalCommand([string]$Executable, [string[]]$Arguments, [int]$ExpectedExitCode = 0) {
+    $effectiveArgs = @($Arguments)
+    if ([IO.Path]::GetFileName($Executable) -imatch '^pythonw?(\d+(\.\d+)*)?(\.exe)?$') {
+        $effectiveArgs = @('-E', '-s') + $effectiveArgs
+    }
     $originalEncoding = [Console]::OutputEncoding
     $ErrorActionPreference = 'Continue'
     $PSNativeCommandUseErrorActionPreference = $false
     try {
         [Console]::OutputEncoding = $utf8
-        $output = & $Executable @Arguments 2>&1
+        $output = & $Executable @effectiveArgs 2>&1
         $exitCode = $LASTEXITCODE
     } finally {
         [Console]::OutputEncoding = $originalEncoding
@@ -122,6 +129,8 @@ function Write-FixtureJson([string]$Path, $Value) {
 
 Push-Location -LiteralPath $workspace
 try {
+    foreach ($key in $priorPython.Keys) { [Environment]::SetEnvironmentVariable($key, $null, 'Process') }
+    $env:PYTHONDONTWRITEBYTECODE = '1'
     $python = Get-LocalFile 'tools/poe-kit/servers/Scripts/python.exe'
     $node = Get-LocalFile 'tools/runtime/node/node.exe'
 
@@ -232,7 +241,7 @@ try {
             }
             # 2. VID-03: review.py collect valid empty-captions/end-time note, reject out-of-range & tampered hash
             $revDir = Join-Path $folder 'rev'
-            $null = New-Item -ItemType Directory -Force -Path $revDir
+            $null = [IO.Directory]::CreateDirectory($revDir)
             $dummyVid = Join-Path $revDir 'dummy.mp4'
             $dummyCap = Join-Path $revDir 'captions.json'
             [IO.File]::WriteAllText($dummyVid, 'fixture-video-bytes', $utf8)
@@ -348,8 +357,8 @@ try {
             # 5. VID-14: audio-post.py check-dropouts MUST FAIL on a synthetic -15 dB speech dropout & PASS on clean WAV
             $dryWav = Join-Path $folder 'dry.wav'
             $dropWav = Join-Path $folder 'drop.wav'
-            $genPy = "import math, struct, wave; sr=16000; n=sr*2; s=[int(8000*math.sin(2*math.pi*440*i/sr)) for i in range(n)]; w=wave.open(r'$dryWav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(struct.pack(f'<{n}h',*s)); w.close(); s2=[int(v*0.18) if sr//2<=i<sr else v for i,v in enumerate(s)]; w2=wave.open(r'$dropWav','wb'); w2.setnchannels(1); w2.setsampwidth(2); w2.setframerate(sr); w2.writeframes(struct.pack(f'<{n}h',*s2)); w2.close()"
-            $null = Invoke-LocalCommand $python @('-B', '-X', 'utf8', '-c', $genPy)
+            $genPy = 'import math, struct, sys, wave; sr=16000; n=sr*2; s=[int(8000*math.sin(2*math.pi*440*i/sr)) for i in range(n)]; w=wave.open(sys.argv[1],''wb''); w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(struct.pack(f''<{n}h'',*s)); w.close(); s2=[int(v*0.18) if sr//2<=i<sr else v for i,v in enumerate(s)]; w2=wave.open(sys.argv[2],''wb''); w2.setnchannels(1); w2.setsampwidth(2); w2.setframerate(sr); w2.writeframes(struct.pack(f''<{n}h'',*s2)); w2.close()'
+            $null = Invoke-LocalCommand $python @('-B', '-X', 'utf8', '-c', $genPy, $dryWav, $dropWav)
             $null = Invoke-LocalCommand $python @('-B', '-X', 'utf8', $audPy, 'check-dropouts', '--dry', $dryWav, '--processed', $dropWav) 1
             $null = Invoke-LocalCommand $python @('-B', '-X', 'utf8', $audPy, 'check-dropouts', '--dry', $dryWav, '--processed', $dryWav)
         }
@@ -357,8 +366,8 @@ try {
     } $python 'bundled servers Python'
 
     Invoke-Check Video 'Motion Bezier intersection solver regression (VID-15)' {
-        $mh = (Get-RequiredFile 'tools/video-tools/motion-helpers.mjs') -replace '\\', '/'
-        $out = Invoke-LocalCommand $node @('--input-type=module', '-e', "import { solveCubicBezierIntersection } from 'file:///$mh'; const r = solveCubicBezierIntersection([[402,155],[560,210],[820,315],[1170,355]], [[402,290],[580,150],[840,95],[1170,76]]); if (Math.abs(r.x-541.4)>0.6 || Math.abs(r.y-204.5)>0.6) throw new Error('Bad intersection: '+JSON.stringify(r)); console.log(JSON.stringify(r));")
+        $mh = Get-RequiredFile 'tools/video-tools/motion-helpers.mjs'
+        $out = Invoke-LocalCommand $node @('--input-type=module', '-e', 'import { pathToFileURL } from ''node:url''; const { solveCubicBezierIntersection } = await import(pathToFileURL(process.argv[1]).href); const r = solveCubicBezierIntersection([[402,155],[560,210],[820,315],[1170,355]], [[402,290],[580,150],[840,95],[1170,76]]); if (Math.abs(r.x-541.4)>0.6 || Math.abs(r.y-204.5)>0.6) throw new Error(''Bad intersection: ''+JSON.stringify(r)); console.log(JSON.stringify(r));', $mh)
         "Solved MV-03 cubic Bezier intersection accurately: $out"
     } $node 'node'
 
@@ -605,7 +614,7 @@ try {
         Push-Location -LiteralPath 'poe-knowledge'
         try {
             $script = Get-RequiredFile 'sync_icons.py'
-            $idx=Get-Content (Get-RequiredFile 'icon-index.json') -Raw -Encoding UTF8
+            $idx=Get-Content -LiteralPath (Get-RequiredFile 'icon-index.json') -Raw -Encoding UTF8
             if ($idx -match '^\s*\[\s*\]\s*$') {
                 'NEEDS_SYNC - empty index confirmed. No downloaded icons verified.'
             } else {
@@ -665,10 +674,11 @@ try {
     }
     Invoke-Check Tools 'Static card renderer 7-template smoke check (card-renderer)' {
         $renderMjs = Get-RequiredFile 'tools/card-renderer/render-card.mjs'
-        $tplIndex = (Get-RequiredFile 'tools/card-renderer/templates/index.mjs') -replace '\\', '/'
+        $tplIndex = Get-RequiredFile 'tools/card-renderer/templates/index.mjs'
         $null = Invoke-LocalCommand $node @('--check', $renderMjs)
-        $jsSmoke = @"
-import { buildDocument } from 'file:///$tplIndex';
+        $jsSmoke = @'
+import { pathToFileURL } from 'node:url';
+const { buildDocument } = await import(pathToFileURL(process.argv[2]).href);
 const gear = { game:'poe2', patch:'1.0.0', rarity:'rare', slotLabel:'胸甲', name:'测试胸甲', base:'華麗鎧甲', itemLevel:'82', prefixes:[{tier:'T1',kind:'normal',text:'+200 最大生命'}], suffixes:[{tier:'T1',kind:'desecrated',text:'+12% 精魂保留效用'}] };
 const skillSingle = { game:'poe2', name:'熔火噴濺', enName:'Molten Shower', color:'str', tags:['攻擊','範圍'], stats:['冷卻時間: 0.25 秒'], lines:['發射熔岩彈'] };
 const skillLinks = { game:'poe2', title:'技能连法', groups:[{ skill:'電弧', color:'int', supports:[{name:'施法迴響', color:'int'}] }] };
@@ -680,12 +690,12 @@ for (const [tpl, data] of cases) {
   if (!html || !html.includes('id="card-root"')) throw new Error('Invalid HTML for template ' + tpl);
 }
 console.log('7/7 card templates built valid #card-root HTML');
-"@
+'@
         Invoke-WithTemporaryDirectory -BasePath $PSScriptRoot -Run {
             param($folder)
             $smokeMjs = Join-Path $folder 'card_smoke.mjs'
             [IO.File]::WriteAllText($smokeMjs, $jsSmoke, $utf8)
-            $out = Invoke-LocalCommand $node @($smokeMjs)
+            $out = Invoke-LocalCommand $node @($smokeMjs, $tplIndex)
             "render-card.mjs syntax OK; $out."
         }
     } $node 'project Node.js'
@@ -767,7 +777,7 @@ print("POE2_AUDIT_REGRESSION_OK")
     } $node 'project Node.js'
     Invoke-Check Documents 'Document templates and guide workflow' {
         foreach ($path in 'templates/doc/crafting-v4/crafting-sample.html','templates/doc/guide-sample/guide-sample.html') {
-            $html=Get-Content -Raw -Encoding UTF8 (Get-RequiredFile $path)
+            $html=Get-Content -LiteralPath (Get-RequiredFile $path) -Raw -Encoding UTF8
             if ($html -notmatch '<style>' -or $html -notmatch '<nav>') {throw $path}
         }
         'Both HTML templates have navigation and styles'
@@ -816,11 +826,94 @@ print("POE2_AUDIT_REGRESSION_OK")
         $envName=if (Test-Path tools/video-tools/whisper-env) {'all'} else {'poe'}
         Invoke-LocalCommand $base @('-I','-B','tools/setup/runtime.py','check','--env',$envName)
     }
+    Invoke-Check Tools 'Special-character paths, Python isolation and runtime interpreter guard' {
+        $base = Get-RequiredFile 'tools/runtime/python/python.exe'
+        $runtimePy = Get-RequiredFile 'tools/setup/runtime.py'
+        $specialName = "$([char]0x4E2D)$([char]0x6587) space ' #"
+        Invoke-WithTemporaryDirectory {
+            param($outer)
+            $specialBase = Join-Path $outer $specialName
+            $null = [IO.Directory]::CreateDirectory($specialBase)
+
+            Invoke-WithTemporaryDirectory -BasePath $specialBase -Run {
+                param($folder)
+                $dataFile = Join-Path $folder 'probe.txt'
+                $null = Invoke-LocalCommand $python @('-B', '-X', 'utf8', '-c', 'import pathlib, sys; pathlib.Path(sys.argv[1]).write_text(''ok'', encoding=''utf-8'')', $dataFile)
+                if ((Get-Content -LiteralPath $dataFile -Raw -Encoding UTF8) -ne 'ok') {
+                    throw 'Python argv path write failed under special-character directory.'
+                }
+
+                if ($node) {
+                    $modPath = Join-Path $folder 'mod.mjs'
+                    [IO.File]::WriteAllText($modPath, "export const value = 'esm-ok';`n", $utf8)
+                    $esmOut = Invoke-LocalCommand $node @('--input-type=module', '-e', 'import { pathToFileURL } from ''node:url''; const m = await import(pathToFileURL(process.argv[1]).href); console.log(m.value + '':'' + process.argv.slice(1).join(''|''));', $modPath)
+                    if ($esmOut -ne "esm-ok:$modPath") {
+                        throw "Node ESM pathToFileURL or argv check failed: $esmOut"
+                    }
+                    $runnerMjs = Join-Path $folder 'runner.mjs'
+                    [IO.File]::WriteAllText($runnerMjs, "import { pathToFileURL } from 'node:url';`nconst m = await import(pathToFileURL(process.argv[2]).href);`nconsole.log(m.value);`n", $utf8)
+                    $runnerOut = Invoke-LocalCommand $node @($runnerMjs, $modPath)
+                    if ($runnerOut -ne 'esm-ok') {
+                        throw "Node ESM script import failed under special-character directory: $runnerOut"
+                    }
+                    $nodeArgsOut = Invoke-LocalCommand $node @('-e', 'console.log(JSON.stringify(process.argv.slice(1)))', 'keep-arg')
+                    if ($nodeArgsOut -ne '["keep-arg"]') {
+                        throw "Non-Python executable arguments were unexpectedly altered: $nodeArgsOut"
+                    }
+                }
+
+                $appDir = Join-Path $folder 'app'
+                $poisonDir = Join-Path $folder 'poison'
+                $null = [IO.Directory]::CreateDirectory($appDir)
+                $null = [IO.Directory]::CreateDirectory($poisonDir)
+                $poisonStartup = Join-Path $poisonDir 'startup.py'
+                [IO.File]::WriteAllText($poisonStartup, "raise SystemExit('PYTHONSTARTUP_LEAK')`n", $utf8)
+                [IO.File]::WriteAllText((Join-Path $poisonDir 'poison_mod.py'), "VALUE = 'bad'`n", $utf8)
+                [IO.File]::WriteAllText((Join-Path $appDir 'sibling_helper.py'), "VALUE = 'sibling-ok'`n", $utf8)
+                $probePy = Join-Path $appDir 'probe_iso.py'
+                $probeCode = @'
+import importlib.util, site, sys
+import sibling_helper
+assert sys.flags.ignore_environment == 1, sys.flags
+assert sys.flags.no_user_site == 1, sys.flags
+assert not site.ENABLE_USER_SITE, site.ENABLE_USER_SITE
+assert sibling_helper.VALUE == 'sibling-ok'
+assert importlib.util.find_spec('poison_mod') is None
+print('PY_ISO_OK')
+'@
+                [IO.File]::WriteAllText($probePy, $probeCode, $utf8)
+
+                $savedEnv = @{}
+                $envKeys = @('PYTHONPATH', 'PYTHONHOME', 'PYTHONSTARTUP', 'PYTHONUSERBASE')
+                foreach ($k in $envKeys) { $savedEnv[$k] = [Environment]::GetEnvironmentVariable($k, 'Process') }
+                try {
+                    [Environment]::SetEnvironmentVariable('PYTHONPATH', $poisonDir, 'Process')
+                    [Environment]::SetEnvironmentVariable('PYTHONHOME', $poisonDir, 'Process')
+                    [Environment]::SetEnvironmentVariable('PYTHONSTARTUP', $poisonStartup, 'Process')
+                    [Environment]::SetEnvironmentVariable('PYTHONUSERBASE', $poisonDir, 'Process')
+                    $null = Invoke-LocalCommand (Get-RequiredFile 'tools/poe-kit/pob-bridge/pob_bridge.cmd') @('--help')
+                    $isoOut = Invoke-LocalCommand $python @('-B', '-X', 'utf8', $probePy)
+                    if ($isoOut -ne 'PY_ISO_OK') {
+                        throw "Python isolation/sibling-import check failed: $isoOut"
+                    }
+                } finally {
+                    foreach ($k in $envKeys) { [Environment]::SetEnvironmentVariable($k, $savedEnv[$k], 'Process') }
+                }
+
+                $venvRej = Invoke-LocalCommand $python @('-I', '-B', $runtimePy, 'check', '--env', 'poe') 2
+                if ($venvRej -notmatch 'install\.ps1') {
+                    throw "Virtualenv invocation of runtime.py was not rejected as expected: $venvRej"
+                }
+            }
+        }
+        'Special-character paths (CJK/space/quote/#), Python -E -s isolation with sibling imports, non-Python argv integrity, and runtime.py base/venv guard verified.'
+    } $python 'project Python'
     Invoke-Check Tools 'Real passive tree rendering' {
         $null=Invoke-LocalCommand (Get-RequiredFile 'tools/poe-kit/passive-solver/passive_solver.cmd') @('self-test','--with-render')
         'PNG OK'
     }
 } finally {
+    foreach ($key in $priorPython.Keys) { [Environment]::SetEnvironmentVariable($key, $priorPython[$key], 'Process') }
     Pop-Location
 }
 

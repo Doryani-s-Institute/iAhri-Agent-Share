@@ -69,7 +69,7 @@ def prune_deleted_media_indexes(deleted_paths: list[str]) -> None:
         manage_py = WORKSPACE_ROOT / "music-library" / "manage.py"
         if manage_py.is_file():
             subprocess.run(
-                [sys.executable, "-B", "-X", "utf8", str(manage_py), "sync", "--prune-missing"],
+                [sys.executable, "-E", "-s", "-B", "-X", "utf8", str(manage_py), "sync", "--prune-missing"],
                 cwd=str(WORKSPACE_ROOT),
                 capture_output=True,
                 timeout=60,
@@ -143,7 +143,7 @@ foreach ($full in @({ps_targets})) {{
 
 def rebuild_portal() -> None:
     proc = subprocess.run(
-        [sys.executable, "-B", "-X", "utf8", str(BUILD_PORTAL_PY)],
+        [sys.executable, "-E", "-s", "-B", "-X", "utf8", str(BUILD_PORTAL_PY)],
         cwd=str(WORKSPACE_ROOT),
         capture_output=True,
         text=True,
