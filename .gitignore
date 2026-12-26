@@ -170,3 +170,4 @@
 !/workflows/self-check.ps1
 !/workflows/test_catalog.py
 !/deploy/test_bootstrap.py
+!/deploy/test_pob_path.py
