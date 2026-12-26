@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 [CmdletBinding()]
 param(
-  [string]$Cache = (Join-Path $PSScriptRoot '.local/cache'),
+  [string]$Cache,
   [string]$Wheelhouse, [string]$VideoWheelhouse, [string]$Foundry,
   [switch]$Offline, [switch]$Video, [switch]$EquipmentDesktop,
   [switch]$PassiveDesktop, [switch]$GitHubCLI, [switch]$MyGo, [switch]$Knowledge,
@@ -9,6 +9,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (!$env:windir -or !$env:PROCESSOR_ARCHITECTURE.StartsWith('AMD64')) { throw 'Windows x64 required' }
+if (-not $Cache) { $Cache = Join-Path $PSScriptRoot '.local/cache' }
 $Cache = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Cache))
 $runtime = Join-Path $PSScriptRoot 'tools/runtime/python'
 $python = Join-Path $runtime 'python.exe'

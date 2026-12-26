@@ -6,6 +6,8 @@
 
 > 阅读 AGENTS.md 和 README.md，在当前目录执行默认部署。使用公开 Agent，无需装备桌面版。核验两代 PoB 和天赋出图。给出 MCP 合并片段的位置，按我使用的客户端和授权处理。按终端输出和 .local/knowledge-status.json 说明基础资料实际数量与缺项，告知后续详情自动存入本机的条件，询问我是否需要图标、词缀与批量详情、其他 Wiki 主题或 Foundry 扩展，再按我的选择执行。运行全局自检并单独列出待补的资产。
 
+在解压后的项目根目录直接执行下列命令。也可从命令行运行 `powershell.exe -NoProfile -File .\install.ps1`。若系统禁止运行脚本，请先按本机策略检查来源与权限。
+
 ```powershell
 ./install.ps1
 ./workflows/self-check.ps1 -Scope All -ReportPath ./.local/check-01.json
