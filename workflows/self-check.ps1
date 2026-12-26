@@ -794,9 +794,9 @@ print("POE2_AUDIT_REGRESSION_OK")
         "$($Matches[1]) tests"
     }
     Invoke-Check Tools 'Deployment, template media and import regressions' {
-        foreach ($test in 'test_setup','test_knowledge','test_starter_kb','test_starter_wiki','test_starter_detail','test_import_assets','test_empty_kb','test_extended') {
+        foreach ($test in 'test_bootstrap','test_setup','test_knowledge','test_starter_kb','test_starter_wiki','test_starter_detail','test_import_assets','test_empty_kb','test_extended') {
             $res = Invoke-LocalCommand $python @('-I','-B','-X','utf8',"deploy/$test.py")
-            if ($res -notmatch 'Ran ([1-9]\d*) tests' -or $res -match 'skipped=') { throw $res }
+            if ($res -notmatch '(?m)^Ran ([1-9]\d*) tests?\b' -or $res -match 'skipped=') { throw $res }
             "$test $($Matches[1])"
         }
         Invoke-LocalCommand 'powershell.exe' @('-NoProfile','-ExecutionPolicy','Bypass','-File','deploy/test_bumper.ps1')
