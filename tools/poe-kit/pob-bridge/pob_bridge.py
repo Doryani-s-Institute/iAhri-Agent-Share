@@ -440,47 +440,117 @@ def parse_pob_xml_details(xml_text: str) -> dict:
     }
 
 
+def normalize_lua_path(path: Path | str) -> str:
+    """将本地路径归一化为正斜杠形式，避免 Windows 反斜杠在路径拼接中产生歧义。"""
+    return str(path).replace("\\", "/")
+
+
+def lua_string_literal(value: str) -> str:
+    """将字符串安全编码为 Lua 5.1 / LuaJIT 双引号字面量（保留 UTF-8 原字符，不生成 \\uXXXX）。"""
+    escaped: list[str] = ['"']
+    for ch in value:
+        code = ord(ch)
+        if ch == "\\":
+            escaped.append("\\\\")
+        elif ch == '"':
+            escaped.append('\\"')
+        elif ch == "\a":
+            escaped.append("\\a")
+        elif ch == "\b":
+            escaped.append("\\b")
+        elif ch == "\f":
+            escaped.append("\\f")
+        elif ch == "\n":
+            escaped.append("\\n")
+        elif ch == "\r":
+            escaped.append("\\r")
+        elif ch == "\t":
+            escaped.append("\\t")
+        elif ch == "\v":
+            escaped.append("\\v")
+        elif code < 0x20 or code == 0x7F:
+            escaped.append(f"\\{code:03d}")
+        else:
+            escaped.append(ch)
+    escaped.append('"')
+    return "".join(escaped)
+
+
+def build_lua_setup_code(engine_dir: Path, user_dir: Path) -> bytes:
+    """构造注入到 LuaJIT 的初始化代码，安全传递含中文与空格的引擎及用户目录路径。"""
+    script_path = lua_string_literal(normalize_lua_path(engine_dir))
+    user_path = lua_string_literal(normalize_lua_path(user_dir))
+    return (
+        'package.path = "./lua/?.lua;./lua/?/init.lua;./?.lua;" .. package.path; '
+        'package.cpath = "./?.dll;" .. package.cpath; '
+        f"_G.POB_BRIDGE_SCRIPT_PATH = {script_path}; "
+        f"_G.POB_BRIDGE_USER_PATH = {user_path};"
+    ).encode("utf-8")
+
+
+def load_lua_file_buffer(file_path: Path) -> tuple[bytes, bytes]:
+    """用 Python Unicode 文件 API 读取 Lua 源码并保留 @文件名 chunk 诊断，避免 Windows luaL_loadfile 受本地代码页限制。"""
+    source = file_path.read_bytes()
+    if source.startswith(b"\xef\xbb\xbf"):
+        source = source[3:]
+    chunk_name = f"@{file_path.name}".encode("utf-8")
+    return source, chunk_name
+
+
 def invoke_lua_bridge(engine_dir: Path, fn_name: str, str_args: list[str]) -> dict:
+    engine_dir = Path(engine_dir).resolve()
     lua_dll_path = engine_dir / "lua51.dll"
-    user_dir = BRIDGE_DIR / "user_data"
+    user_dir = (BRIDGE_DIR / "user_data").resolve()
     user_dir.mkdir(parents=True, exist_ok=True)
 
     prev_cwd = os.getcwd()
-    os.add_dll_directory(str(engine_dir))
-    os.environ["PATH"] = str(engine_dir) + os.pathsep + os.environ.get("PATH", "")
+    prev_path = os.environ.get("PATH")
+    dll_dir_handle = None
+    lua = None
+    L = None
 
-    lua = ctypes.CDLL(str(lua_dll_path))
-    lua.luaL_newstate.restype = ctypes.c_void_p
-    lua.luaL_openlibs.argtypes = [ctypes.c_void_p]
-    lua.luaL_loadfile.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
-    lua.luaL_loadfile.restype = ctypes.c_int
-    lua.luaL_loadstring.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
-    lua.luaL_loadstring.restype = ctypes.c_int
-    lua.lua_pcall.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]
-    lua.lua_pcall.restype = ctypes.c_int
-    lua.lua_getfield.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p]
-    lua.lua_pushlstring.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
-    lua.lua_tolstring.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
-    lua.lua_tolstring.restype = ctypes.c_char_p
-    lua.lua_close.argtypes = [ctypes.c_void_p]
-
-    LUA_GLOBALSINDEX = -10002
-
-    os.chdir(str(engine_dir))
-    L = lua.luaL_newstate()
     try:
+        if hasattr(os, "add_dll_directory"):
+            dll_dir_handle = os.add_dll_directory(str(engine_dir))
+        os.environ["PATH"] = str(engine_dir) + (os.pathsep + prev_path if prev_path else "")
+
+        lua = ctypes.CDLL(str(lua_dll_path))
+        lua.luaL_newstate.restype = ctypes.c_void_p
+        lua.luaL_openlibs.argtypes = [ctypes.c_void_p]
+        lua.luaL_loadbuffer.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p]
+        lua.luaL_loadbuffer.restype = ctypes.c_int
+        lua.luaL_loadstring.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        lua.luaL_loadstring.restype = ctypes.c_int
+        lua.lua_pcall.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+        lua.lua_pcall.restype = ctypes.c_int
+        lua.lua_getfield.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p]
+        lua.lua_pushlstring.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
+        lua.lua_tolstring.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+        lua.lua_tolstring.restype = ctypes.c_char_p
+        lua.lua_close.argtypes = [ctypes.c_void_p]
+
+        LUA_GLOBALSINDEX = -10002
+
+        os.chdir(str(engine_dir))
+        L = lua.luaL_newstate()
+        if not L:
+            return {"ok": False, "error": "luaL_newstate failed"}
+
         lua.luaL_openlibs(L)
-        setup_paths = (
-            f'package.path = "./lua/?.lua;./lua/?/init.lua;./?.lua;" .. package.path; '
-            f'package.cpath = "./?.dll;" .. package.cpath; '
-            f'_G.POB_BRIDGE_SCRIPT_PATH = {json.dumps(str(engine_dir).replace(os.sep, "/"))}; '
-            f'_G.POB_BRIDGE_USER_PATH = {json.dumps(str(user_dir).replace(os.sep, "/"))};'
-        ).encode("utf-8")
+        setup_paths = build_lua_setup_code(engine_dir, user_dir)
         if lua.luaL_loadstring(L, setup_paths) != 0 or lua.lua_pcall(L, 0, 0, 0) != 0:
             err = lua.lua_tolstring(L, -1, None)
             return {"ok": False, "error": f"Lua setup failed: {err.decode('utf-8', 'replace') if err else ''}"}
 
-        if lua.luaL_loadfile(L, str(HEADLESS_LUA).encode("utf-8")) != 0 or lua.lua_pcall(L, 0, 0, 0) != 0:
+        try:
+            headless_source, headless_chunk_name = load_lua_file_buffer(HEADLESS_LUA)
+        except OSError as exc:
+            return {"ok": False, "error": f"headless_host.lua failed: {exc}"}
+
+        if (
+            lua.luaL_loadbuffer(L, headless_source, len(headless_source), headless_chunk_name) != 0
+            or lua.lua_pcall(L, 0, 0, 0) != 0
+        ):
             err = lua.lua_tolstring(L, -1, None)
             return {"ok": False, "error": f"headless_host.lua failed: {err.decode('utf-8', 'replace') if err else ''}"}
 
@@ -496,8 +566,15 @@ def invoke_lua_bridge(engine_dir: Path, fn_name: str, str_args: list[str]) -> di
         out_str = out_ptr.decode("utf-8", errors="replace") if out_ptr else "{}"
         return json.loads(out_str)
     finally:
-        lua.lua_close(L)
+        if L and lua is not None:
+            lua.lua_close(L)
         os.chdir(prev_cwd)
+        if prev_path is None:
+            os.environ.pop("PATH", None)
+        else:
+            os.environ["PATH"] = prev_path
+        if dll_dir_handle is not None:
+            dll_dir_handle.close()
 
 
 SAMPLE_XML = {
