@@ -171,3 +171,5 @@
 !/workflows/test_catalog.py
 !/deploy/test_bootstrap.py
 !/deploy/test_pob_path.py
+!/deploy/test_render_exit.ps1
+!/tools/poe-kit/passive-solver/verify_render.ps1
