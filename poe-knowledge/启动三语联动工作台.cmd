@@ -13,5 +13,5 @@ if not errorlevel 1 (
   start "" "http://127.0.0.1:8765/poe-knowledge/workbench.html"
   exit /b 0
 )
-".\tools\poe-kit\servers\Scripts\python.exe" "poe-knowledge\portal_server.py" --open --workbench
+".\tools\poe-kit\servers\Scripts\python.exe" -E -s -B -X utf8 "poe-knowledge\portal_server.py" --open --workbench
 pause

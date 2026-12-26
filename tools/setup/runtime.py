@@ -1,5 +1,6 @@
 """Provision or verify the two Windows environments without touching system Python."""
 import argparse
+import os
 import tempfile
 from pathlib import Path
 import shutil
@@ -18,9 +19,22 @@ BASE = TOOLS / "runtime/python"
 ENVS = {"poe": TOOLS / "poe-kit/servers", "video": TOOLS / "video-tools/whisper-env"}
 
 
+def _canonical_path(path):
+    return Path(os.path.normcase(os.path.realpath(os.fspath(path))))
+
+
+def _is_base_interpreter():
+    exe = Path(sys.executable)
+    return (exe.name.lower() == "python.exe"
+            and _canonical_path(exe) == _canonical_path(BASE / "python.exe")
+            and _canonical_path(exe.parent) == _canonical_path(BASE)
+            and all(_canonical_path(p) == _canonical_path(BASE)
+                    for p in (sys.prefix, sys.base_prefix, sys.exec_prefix, sys.base_exec_prefix)))
+
+
 def provision():
-    source = Path(sys.base_prefix)
-    if BASE.is_relative_to(source) or sys.prefix != sys.base_prefix:
+    source = Path(os.path.realpath(sys.base_prefix))
+    if _canonical_path(BASE).is_relative_to(_canonical_path(source)) or _canonical_path(sys.prefix) != _canonical_path(source):
         raise ValueError("Use a separate full CPython installation")
     BASE.mkdir(parents=True, exist_ok=False)
     for folder in ("Lib", "DLLs", "include", "libs", "tcl"):
@@ -57,13 +71,14 @@ def check(name, root, deep=False):
     scripts = root / "Scripts"
     exe = scripts / "python.exe"
     probe = """
-import sys, site, ssl, sqlite3, ctypes, sysconfig
+import os, sys, site, ssl, sqlite3, ctypes, sysconfig
 from pathlib import Path
-base, env = map(Path, sys.argv[1:])
-if Path(sys.base_prefix) != base or Path(sys.prefix) != env or site.ENABLE_USER_SITE:
+norm = lambda p: Path(os.path.normcase(os.path.realpath(p)))
+base, env = map(norm, sys.argv[1:])
+if norm(sys.base_prefix) != base or norm(sys.prefix) != env or norm(sys.prefix) == norm(sys.base_prefix) or site.ENABLE_USER_SITE:
     raise RuntimeError((sys.base_prefix, sys.prefix, site.ENABLE_USER_SITE))
 for entry in [*sys.path, sys._base_executable, sysconfig.get_path('stdlib')]:
-    if not any(Path(entry).resolve().is_relative_to(p) for p in (base, env)):
+    if not any(norm(entry).is_relative_to(p) for p in (base, env)):
         raise RuntimeError('External Python path: ' + entry)
 """
     probe += ("import server, mcp, win32api, curl_cffi, bs4, PIL.Image, pandas, playwright.async_api, lxml.etree, watchfiles" if name == "poe"
@@ -90,7 +105,7 @@ def main():
         parser.error("Windows x64 CPython 3.12 required")
     if args.mode == "provision":
         return provision()
-    if Path(sys.executable) != BASE / "python.exe":
+    if not _is_base_interpreter():
         parser.error("Run via tools/setup/install.ps1")
     selected = ENVS if args.env == "all" else {args.env: ENVS[args.env]}
     if args.mode == "install":
