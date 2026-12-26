@@ -21,9 +21,15 @@ if (!(Test-Path -LiteralPath $python)) {
     if (!(Test-Path -LiteralPath $archive)) {
         if ($Offline) { throw 'Python not present in cache' }
         $part = Join-Path $Cache ([guid]::NewGuid().ToString()+'.part')
-        & "$env:windir\System32\curl.exe" --proto '=https' --proto-redir '=https' --retry 2 -fLsS -o $part $pin[0]
-        if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $part).Hash -ne $pin[1]) { throw 'Python download or checksum failed' }
-        Rename-Item -LiteralPath $part -NewName $pin[1]
+        try {
+            Write-Host 'Downloading project Python (HTTPS)...'
+            & "$env:windir\System32\curl.exe" -q --proto '=https' --proto-redir '=https' --connect-timeout 30 --speed-limit 8192 --speed-time 90 --max-time 900 --retry 2 --retry-max-time 240 -fLsS -o $part $pin[0]
+            if ($LASTEXITCODE) { throw "Python download failed (curl $LASTEXITCODE). Check GitHub connectivity or HTTPS proxy, then rerun install.ps1." }
+            if ((Get-FileHash -LiteralPath $part).Hash -ne $pin[1]) { throw 'Python checksum mismatch' }
+            Rename-Item -LiteralPath $part -NewName $pin[1]
+        } finally {
+            if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
+        }
     }
     if ((Get-FileHash -LiteralPath $archive).Hash -ne $pin[1]) { throw 'Python cache mismatch' }
     $stage = Join-Path $PSScriptRoot ('.local/bootstrap-'+[guid]::NewGuid().ToString())

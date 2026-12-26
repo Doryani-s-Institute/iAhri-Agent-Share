@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import email.message
 import hashlib
+import ssl
 import stat
 import sys
 import tempfile
@@ -37,6 +38,24 @@ def _make_headers(mapping: dict[str, str] | None = None) -> email.message.Messag
     return msg
 
 
+class _FakeClock:
+    """Deterministic simulated monotonic clock and sleep recorder."""
+
+    def __init__(self, start: float = 1000.0) -> None:
+        self.now = start
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
 class _FakeResponse:
     """In-memory fake HTTP response implementing streaming read and context manager."""
 
@@ -46,24 +65,48 @@ class _FakeResponse:
         chunks: list[bytes] | None = None,
         headers: dict[str, str] | None = None,
         fail_after_chunks: int | None = None,
+        *,
+        clock: _FakeClock | None = None,
+        chunk_delay: float = 0.0,
+        chunk_delays: list[float] | None = None,
+        fail_exc: BaseException | None = None,
+        fail_delay: float = 0.0,
     ) -> None:
         self.status = status
         self.headers = _make_headers(headers)
         self._chunks = list(chunks or [])
         self._index = 0
         self._fail_after_chunks = fail_after_chunks
+        self._clock = clock
+        self._chunk_delay = chunk_delay
+        self._chunk_delays = list(chunk_delays) if chunk_delays is not None else None
+        self._fail_exc = fail_exc
+        self._fail_delay = fail_delay
         self.read_sizes: list[int] = []
         self.closed = False
 
-    def read(self, size: int = -1) -> bytes:
+    def _next_chunk(self, size: int) -> bytes:
         self.read_sizes.append(size)
         if self._fail_after_chunks is not None and self._index >= self._fail_after_chunks:
-            raise OSError("Simulated network interruption")
+            if self._clock is not None and self._fail_delay:
+                self._clock.advance(self._fail_delay)
+            raise self._fail_exc or OSError("Simulated network interruption")
         if self._index >= len(self._chunks):
             return b""
+        if self._clock is not None:
+            delay = (
+                self._chunk_delays[self._index]
+                if self._chunk_delays is not None and self._index < len(self._chunk_delays)
+                else self._chunk_delay
+            )
+            if delay:
+                self._clock.advance(delay)
         chunk = self._chunks[self._index]
         self._index += 1
         return chunk
+
+    def read(self, size: int = -1) -> bytes:
+        return self._next_chunk(size)
 
     def close(self) -> None:
         self.closed = True
@@ -73,6 +116,16 @@ class _FakeResponse:
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
         self.close()
+
+
+class _FakeRead1Response(_FakeResponse):
+    """Fake response exposing read1() like http.client.HTTPResponse."""
+
+    def read1(self, size: int = -1) -> bytes:
+        return self._next_chunk(size)
+
+    def read(self, size: int = -1) -> bytes:
+        raise AssertionError("read1() should be preferred over read() when available")
 
 
 def _build_zip(
@@ -158,6 +211,17 @@ class TestValidateUrlAndSha256(unittest.TestCase):
                 req = urllib.request.Request(scheme_url)
                 with self.assertRaises(urllib.error.URLError):
                     opener.open(req)
+
+    def test_https_opener_enforces_tls12_and_cert_verification(self) -> None:
+        opener = fetch._build_https_opener()
+        https_handlers = [
+            h for h in opener.handlers if isinstance(h, urllib.request.HTTPSHandler)
+        ]
+        self.assertEqual(len(https_handlers), 1)
+        context = https_handlers[0]._context
+        self.assertEqual(context.minimum_version, ssl.TLSVersion.TLSv1_2)
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
 
 
 class TestFetch(unittest.TestCase):
@@ -379,23 +443,584 @@ class TestFetch(unittest.TestCase):
 
     def test_online_stream_error_cleans_temp_file(self) -> None:
         expected = _sha256_bytes(b"complete payload")
-        fake_resp = _FakeResponse(
-            status=200,
-            chunks=[b"partial", b"rest"],
-            fail_after_chunks=1,
-        )
-        with mock.patch.object(fetch, "_open_no_redirect", return_value=fake_resp):
-            with self.assertRaises(OSError):
+        clock = _FakeClock()
+
+        def fake_open(req: urllib.request.Request, timeout: float = 30.0) -> _FakeResponse:
+            return _FakeResponse(
+                status=200,
+                chunks=[b"partial", b"rest"],
+                fail_after_chunks=1,
+            )
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=fake_open),
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            with self.assertRaises(OSError) as ctx:
                 fetch.fetch("https://raw.githubusercontent.com/a/b/c", expected, self.cache_dir)
 
+        self.assertIsInstance(ctx.exception, fetch.DownloadError)
         self.assertEqual(list(self.cache_dir.iterdir()), [])
+        self.assertEqual(clock.sleeps, [fetch.RETRY_BACKOFF, fetch.RETRY_BACKOFF * 2])
 
     def test_online_non_200_status_raises(self) -> None:
         digest = _sha256_bytes(b"x")
         fake_resp = _FakeResponse(status=404)
-        with mock.patch.object(fetch, "_open_no_redirect", return_value=fake_resp):
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", return_value=fake_resp) as open_mock,
+            mock.patch.object(fetch.time, "sleep") as sleep_mock,
+        ):
             with self.assertRaises(fetch.FetchError):
                 fetch.fetch("https://gyan.dev/missing.zip", digest, self.cache_dir)
+        open_mock.assert_called_once()
+        sleep_mock.assert_not_called()
+
+
+class TestFetchLimitsAndRetries(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.cache_dir = Path(self._tmp.name) / "cache"
+
+    def test_slow_trickle_aborts_with_diagnostic_and_cleans_temp(self) -> None:
+        clock = _FakeClock()
+        expected = _sha256_bytes(b"never completes")
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        existing = self.cache_dir / expected
+        existing.write_bytes(b"stale cache")
+        calls = 0
+
+        def fake_open(req: urllib.request.Request, timeout: float = 30.0) -> _FakeResponse:
+            nonlocal calls
+            calls += 1
+            return _FakeResponse(
+                status=200,
+                chunks=[b"x" * 100] * 40,
+                headers={"Content-Length": str(10 * 1024 * 1024)},
+                clock=clock,
+                chunk_delay=1.0,
+            )
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=fake_open),
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            with self.assertRaises(fetch.SlowDownloadError) as ctx:
+                fetch.fetch(
+                    "https://objects.githubusercontent.com/assets/big.zip",
+                    expected,
+                    self.cache_dir,
+                )
+
+        self.assertIsInstance(ctx.exception, fetch.DownloadTimeoutError)
+        self.assertIsInstance(ctx.exception, fetch.FetchError)
+        msg = str(ctx.exception)
+        self.assertIn("too slow", msg)
+        self.assertIn("https://objects.githubusercontent.com/assets/big.zip", msg)
+        self.assertIn("attempt 3/3", msg)
+        self.assertEqual(calls, 3)
+        self.assertEqual(clock.sleeps, [fetch.RETRY_BACKOFF, fetch.RETRY_BACKOFF * 2])
+        # Stale cache preserved and no leftover .tmp files.
+        self.assertEqual(existing.read_bytes(), b"stale cache")
+        self.assertEqual([p.name for p in self.cache_dir.iterdir()], [expected])
+
+    def test_fast_start_then_trickle_still_aborts(self) -> None:
+        clock = _FakeClock()
+        expected = _sha256_bytes(b"never completes")
+        chunks = [b"F" * (1024 * 1024)] + [b"t" * 64] * 35
+        delays = [0.5] + [1.0] * 35
+
+        def fake_open(req: urllib.request.Request, timeout: float = 30.0) -> _FakeResponse:
+            return _FakeResponse(
+                status=200,
+                chunks=chunks,
+                clock=clock,
+                chunk_delays=delays,
+            )
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=fake_open),
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            with self.assertRaises(fetch.SlowDownloadError):
+                fetch.fetch(
+                    "https://github.com/org/repo/releases/download/v1/big.zip",
+                    expected,
+                    self.cache_dir,
+                    max_retries=0,
+                )
+
+        self.assertEqual(list(self.cache_dir.iterdir()), [])
+
+    def test_read1_preferred_over_read_for_trickle_detection(self) -> None:
+        clock = _FakeClock()
+        expected = _sha256_bytes(b"unused")
+        fake_resp = _FakeRead1Response(
+            status=200,
+            chunks=[b"a" * 32] * 35,
+            clock=clock,
+            chunk_delay=1.0,
+        )
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", return_value=fake_resp),
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            with self.assertRaises(fetch.SlowDownloadError):
+                fetch.fetch(
+                    "https://nodejs.org/dist/v22.0.0/node.zip",
+                    expected,
+                    self.cache_dir,
+                    max_retries=0,
+                )
+
+        self.assertTrue(fake_resp.closed)
+        self.assertEqual(len(fake_resp.read_sizes), 30)
+
+    def test_slow_but_valid_network_succeeds(self) -> None:
+        clock = _FakeClock()
+        # 16 KiB/s (2x LOW_SPEED_LIMIT) sustained over 120 simulated seconds.
+        chunks = [b"S" * (16 * 1024)] * 120
+        payload = b"".join(chunks)
+        digest = _sha256_bytes(payload)
+        fake_resp = _FakeRead1Response(
+            status=200,
+            chunks=chunks,
+            headers={"Content-Length": str(len(payload))},
+            clock=clock,
+            chunk_delay=1.0,
+        )
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", return_value=fake_resp) as open_mock,
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            result = fetch.fetch(
+                "https://go.dev/dl/go1.23.0.windows-amd64.zip",
+                digest,
+                self.cache_dir,
+            )
+
+        open_mock.assert_called_once()
+        self.assertEqual(clock.sleeps, [])
+        self.assertEqual(result.read_bytes(), payload)
+
+    def test_slow_bursty_network_succeeds(self) -> None:
+        clock = _FakeClock()
+        # Slow network pausing 15s between 256 KiB bursts (~17 KiB/s average).
+        chunks = [b"B" * (256 * 1024)] * 4
+        payload = b"".join(chunks)
+        digest = _sha256_bytes(payload)
+        fake_resp = _FakeResponse(
+            status=200,
+            chunks=chunks,
+            clock=clock,
+            chunk_delay=15.0,
+        )
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", return_value=fake_resp) as open_mock,
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            result = fetch.fetch(
+                "https://www.gyan.dev/ffmpeg/builds/ffmpeg.zip",
+                digest,
+                self.cache_dir,
+            )
+
+        open_mock.assert_called_once()
+        self.assertEqual(clock.sleeps, [])
+        self.assertEqual(result.read_bytes(), payload)
+
+    def test_total_timeout_aborts_steady_download_without_retry(self) -> None:
+        clock = _FakeClock()
+        # Steady 16 KiB/s (above LOW_SPEED_LIMIT) so only total_timeout stops it.
+        chunks = [b"T" * (16 * 1024)] * 80
+        digest = _sha256_bytes(b"full")
+        calls = 0
+
+        def fake_open(req: urllib.request.Request, timeout: float = 30.0) -> _FakeResponse:
+            nonlocal calls
+            calls += 1
+            return _FakeResponse(
+                status=200,
+                chunks=chunks,
+                headers={"Content-Length": str(len(chunks) * 16 * 1024)},
+                clock=clock,
+                chunk_delay=1.0,
+            )
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=fake_open),
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            with self.assertRaises(fetch.DownloadTimeoutError) as ctx:
+                fetch.fetch(
+                    "https://dl.google.com/dl/large.zip",
+                    digest,
+                    self.cache_dir,
+                    total_timeout=60.0,
+                )
+
+        self.assertNotIsInstance(ctx.exception, fetch.SlowDownloadError)
+        self.assertIn("total time limit (60.0s)", str(ctx.exception))
+        self.assertEqual(calls, 1)
+        self.assertEqual(clock.sleeps, [])
+        self.assertEqual(list(self.cache_dir.iterdir()), [])
+
+    def test_socket_timeout_clamped_to_remaining_total_timeout(self) -> None:
+        clock = _FakeClock()
+        payload = b"ok after slow redirect"
+        digest = _sha256_bytes(payload)
+        observed_timeouts: list[float] = []
+
+        def fake_open(req: urllib.request.Request, timeout: float = 30.0) -> _FakeResponse:
+            observed_timeouts.append(timeout)
+            if len(observed_timeouts) == 1:
+                clock.advance(25.0)
+                return _FakeResponse(
+                    status=302,
+                    headers={"Location": "https://objects.githubusercontent.com/final.zip"},
+                )
+            return _FakeResponse(status=200, chunks=[payload])
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=fake_open),
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            result = fetch.fetch(
+                "https://github.com/org/repo/releases/download/v1/app.zip",
+                digest,
+                self.cache_dir,
+                timeout=30.0,
+                total_timeout=30.0,
+            )
+
+        self.assertEqual(observed_timeouts, [30.0, 5.0])
+        self.assertEqual(result.read_bytes(), payload)
+
+    def test_retry_skipped_when_backoff_exceeds_remaining_deadline(self) -> None:
+        clock = _FakeClock()
+        digest = _sha256_bytes(b"x")
+        calls = 0
+
+        def fake_open(req: urllib.request.Request, timeout: float = 30.0) -> _FakeResponse:
+            nonlocal calls
+            calls += 1
+            clock.advance(30.0)
+            raise TimeoutError("timed out")
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=fake_open),
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            with self.assertRaises(fetch.DownloadTimeoutError):
+                fetch.fetch(
+                    "https://github.com/org/repo/app.zip",
+                    digest,
+                    self.cache_dir,
+                    timeout=30.0,
+                    total_timeout=31.0,
+                    max_retries=2,
+                )
+
+        self.assertEqual(calls, 1)
+        self.assertEqual(clock.sleeps, [])
+
+    def test_socket_timeout_retries_and_recovers(self) -> None:
+        clock = _FakeClock()
+        payload = b"recovered after timeout"
+        digest = _sha256_bytes(payload)
+        calls = 0
+
+        def fake_open(req: urllib.request.Request, timeout: float = 30.0) -> _FakeResponse:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                clock.advance(30.0)
+                raise urllib.error.URLError(TimeoutError("connect timed out"))
+            return _FakeResponse(status=200, chunks=[payload])
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=fake_open),
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            result = fetch.fetch(
+                "https://github.com/org/repo/app.zip",
+                digest,
+                self.cache_dir,
+            )
+
+        self.assertEqual(calls, 2)
+        self.assertEqual(clock.sleeps, [fetch.RETRY_BACKOFF])
+        self.assertEqual(result.read_bytes(), payload)
+
+    def test_slow_download_retries_from_initial_url_and_recovers(self) -> None:
+        clock = _FakeClock()
+        payload = b"P" * (64 * 1024)
+        digest = _sha256_bytes(payload)
+        seen_urls: list[str] = []
+        attempt = 0
+
+        def fake_open(req: urllib.request.Request, timeout: float = 30.0) -> _FakeResponse:
+            nonlocal attempt
+            seen_urls.append(req.full_url)
+            if req.full_url == "https://github.com/org/repo/releases/download/v1/app.zip":
+                attempt += 1
+                edge = "slow-edge" if attempt == 1 else "fast-edge"
+                return _FakeResponse(
+                    status=302,
+                    headers={"Location": f"https://release-assets.githubusercontent.com/{edge}"},
+                )
+            if req.full_url.endswith("/slow-edge"):
+                return _FakeResponse(
+                    status=200,
+                    chunks=[b"x" * 64] * 35,
+                    clock=clock,
+                    chunk_delay=1.0,
+                )
+            return _FakeResponse(status=200, chunks=[payload], clock=clock, chunk_delay=0.5)
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=fake_open),
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            result = fetch.fetch(
+                "https://github.com/org/repo/releases/download/v1/app.zip",
+                digest,
+                self.cache_dir,
+            )
+
+        self.assertEqual(
+            seen_urls,
+            [
+                "https://github.com/org/repo/releases/download/v1/app.zip",
+                "https://release-assets.githubusercontent.com/slow-edge",
+                "https://github.com/org/repo/releases/download/v1/app.zip",
+                "https://release-assets.githubusercontent.com/fast-edge",
+            ],
+        )
+        self.assertEqual(clock.sleeps, [fetch.RETRY_BACKOFF])
+        self.assertEqual(result.read_bytes(), payload)
+
+    def test_retryable_http_status_retries_with_backoff_and_recovers(self) -> None:
+        clock = _FakeClock()
+        payload = b"recovered from 503 and 429"
+        digest = _sha256_bytes(payload)
+        responses = [
+            _FakeResponse(status=503),
+            _FakeResponse(status=429),
+            _FakeResponse(status=200, chunks=[payload]),
+        ]
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=responses),
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            result = fetch.fetch(
+                "https://codeload.github.com/org/repo/zip/main",
+                digest,
+                self.cache_dir,
+            )
+
+        self.assertEqual(clock.sleeps, [fetch.RETRY_BACKOFF, fetch.RETRY_BACKOFF * 2])
+        self.assertTrue(all(resp.closed for resp in responses))
+        self.assertEqual(result.read_bytes(), payload)
+
+    def test_retryable_http_status_exhausted_reports_diagnostic(self) -> None:
+        clock = _FakeClock()
+        digest = _sha256_bytes(b"unused")
+        responses = [_FakeResponse(status=503) for _ in range(3)]
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=responses),
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            with self.assertRaises(fetch.FetchError) as ctx:
+                fetch.fetch(
+                    "https://github.com/org/repo/app.zip",
+                    digest,
+                    self.cache_dir,
+                )
+
+        self.assertIs(type(ctx.exception), fetch.FetchError)
+        self.assertIn("503", str(ctx.exception))
+        self.assertIn("attempt 3/3", str(ctx.exception))
+        self.assertEqual(clock.sleeps, [fetch.RETRY_BACKOFF, fetch.RETRY_BACKOFF * 2])
+
+    def test_incomplete_content_length_retries_and_recovers(self) -> None:
+        clock = _FakeClock()
+        payload = b"0123456789abcdefghij"
+        digest = _sha256_bytes(payload)
+        responses = [
+            _FakeResponse(
+                status=200,
+                chunks=[payload[:10]],
+                headers={"Content-Length": str(len(payload))},
+            ),
+            _FakeResponse(
+                status=200,
+                chunks=[payload],
+                headers={"Content-Length": str(len(payload))},
+            ),
+        ]
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=responses),
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            result = fetch.fetch(
+                "https://www.python.org/ftp/python/3.12.0/python.zip",
+                digest,
+                self.cache_dir,
+            )
+
+        self.assertEqual(clock.sleeps, [fetch.RETRY_BACKOFF])
+        self.assertEqual(result.read_bytes(), payload)
+
+    def test_tls_cert_verification_error_not_retried(self) -> None:
+        clock = _FakeClock()
+        digest = _sha256_bytes(b"unused")
+        tls_err = urllib.error.URLError(
+            ssl.SSLCertVerificationError(1, "certificate verify failed")
+        )
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=tls_err) as open_mock,
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            with self.assertRaises(fetch.FetchError) as ctx:
+                fetch.fetch(
+                    "https://github.com/org/repo/app.zip",
+                    digest,
+                    self.cache_dir,
+                )
+
+        self.assertNotIsInstance(ctx.exception, fetch.DownloadError)
+        self.assertIn("TLS verification failed", str(ctx.exception))
+        open_mock.assert_called_once()
+        self.assertEqual(clock.sleeps, [])
+
+    def test_retry_still_enforces_redirect_allowlist(self) -> None:
+        clock = _FakeClock()
+        digest = _sha256_bytes(b"unused")
+        responses = [
+            _FakeResponse(status=503),
+            _FakeResponse(status=302, headers={"Location": "https://evil.example/hijack.zip"}),
+        ]
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=responses) as open_mock,
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            with self.assertRaises(fetch.UntrustedURLError):
+                fetch.fetch(
+                    "https://github.com/org/repo/app.zip",
+                    digest,
+                    self.cache_dir,
+                )
+
+        self.assertEqual(open_mock.call_count, 2)
+        self.assertEqual(clock.sleeps, [fetch.RETRY_BACKOFF])
+
+    def test_diagnostic_redacts_query_string(self) -> None:
+        clock = _FakeClock()
+        digest = _sha256_bytes(b"unused")
+        responses = [
+            _FakeResponse(
+                status=302,
+                headers={
+                    "Location": "https://objects.githubusercontent.com/file.zip?X-Amz-Signature=top-secret-token"
+                },
+            ),
+            _FakeResponse(
+                status=200,
+                chunks=[b"x" * 16] * 35,
+                clock=clock,
+                chunk_delay=1.0,
+            ),
+        ]
+
+        with (
+            mock.patch.object(fetch, "_open_no_redirect", side_effect=responses),
+            mock.patch.object(fetch.time, "monotonic", side_effect=clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", side_effect=clock.sleep),
+        ):
+            with self.assertRaises(fetch.SlowDownloadError) as ctx:
+                fetch.fetch(
+                    "https://github.com/org/repo/app.zip",
+                    digest,
+                    self.cache_dir,
+                    max_retries=0,
+                )
+
+        msg = str(ctx.exception)
+        self.assertIn("https://objects.githubusercontent.com/file.zip", msg)
+        self.assertNotIn("top-secret-token", msg)
+
+    def test_invalid_timeout_and_retry_parameters_rejected(self) -> None:
+        digest = _sha256_bytes(b"x")
+        bad_kwargs = [
+            {"timeout": 0},
+            {"timeout": -1},
+            {"total_timeout": 0},
+            {"low_speed_limit": -1},
+            {"low_speed_limit": 1024, "low_speed_time": 0},
+            {"max_retries": -1},
+        ]
+        for kwargs in bad_kwargs:
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(ValueError):
+                    fetch.fetch(
+                        "https://github.com/org/repo/app.zip",
+                        digest,
+                        self.cache_dir,
+                        offline=True,
+                        **kwargs,
+                    )
+
+    def test_offline_cache_hit_skips_network_and_sleep(self) -> None:
+        payload = b"offline verified content"
+        digest = _sha256_bytes(payload)
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        cached = self.cache_dir / digest
+        cached.write_bytes(payload)
+
+        with (
+            mock.patch.object(
+                fetch, "_open_no_redirect", side_effect=AssertionError("Network must not be called")
+            ),
+            mock.patch.object(
+                fetch.time, "sleep", side_effect=AssertionError("Sleep must not be called")
+            ),
+        ):
+            result = fetch.fetch(
+                "https://github.com/org/repo/app.zip",
+                digest,
+                self.cache_dir,
+                offline=True,
+                timeout=5.0,
+                total_timeout=10.0,
+            )
+
+        self.assertEqual(result, cached)
+        self.assertEqual(result.read_bytes(), payload)
 
 
 class TestExtractZip(unittest.TestCase):
